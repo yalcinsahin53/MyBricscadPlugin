@@ -69,8 +69,7 @@ public sealed class BlockExportCommands
                     string temporaryPath = Path.Combine(folderDialog.SelectedPath, ".blok-" + Guid.NewGuid().ToString("N") + ".dwg");
                     try
                     {
-                        using (var output = document.Database.Wblock(definition.Key))
-                            output.SaveAs(temporaryPath, DwgVersion.Current);
+                        BlockDrawingWriter.Write(document.Database, definition.Key, temporaryPath);
 
                         string destination = BlockExportFileNames.MoveWithoutOverwrite(
                             temporaryPath, folderDialog.SelectedPath, definition.Value);

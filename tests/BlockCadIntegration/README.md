@@ -1,0 +1,17 @@
+# Block DWG integration test
+
+This test requires an installed BricsCAD V26 and runs in a separate BricsCAD
+process. It does not automate the selection or folder dialogs.
+
+1. Build `BlockCadIntegration.csproj` in Release.
+2. Set `BLOCK_CAD_TEST_OUTPUT` to an existing empty test-output folder.
+3. Optionally set `BLOCK_CAD_TEST_SAMPLE` to an existing DWG to test up to five
+   named block definitions. The source DWG is only read.
+4. Start a separate BricsCAD process with a script containing `NETLOAD`, the
+   absolute path to the built `BlockCadIntegration.dll`, `BLOCKCADTEST`, and
+   `QUIT`. Check `result.txt` in the output folder; a `FAIL` result is a failure
+   even if the BricsCAD process exits successfully.
+
+The test checks a newly created DWG for a named model-space block reference,
+nested block, block origin, drawing units and default attribute value. This
+does not validate dynamic block behavior or selected-instance attribute values.

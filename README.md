@@ -56,7 +56,10 @@ For manual loading, run `NETLOAD` and select `Contents\Win64\BricsCadUnifiedMenu
 The main ribbon commands include HAG classification, CoPre360, layer maintenance, layer labels, and cursor-centered 3D orbit. Noise classification is available in the classification window.
 
 The **Blok İşlemleri** ribbon button (`BLOKLARIDISAAKTAR`) exports selected
-block definitions as separate DWG files in a chosen folder. Repeated
+block definitions as separate DWG files in a chosen folder. Each DWG contains
+the named definition and a block reference in model space, not exploded
+geometry. Nested definitions and drawing units are carried into the output;
+attribute references use their definition's default values. Repeated
 references to the same definition produce one file; existing files are never
 overwritten and receive numbered alternatives such as `_1`. Dynamic blocks
 use their original definition, not the selected reference's dynamic state or

@@ -4,7 +4,7 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.23
+**Yerel ürün sürümü:** 1.6.24
 
 **Temel kaynak commit'i:** `21ac88062c7f042d2993bebb9ceb738d8607d6eb`;
 blok işlemleri ve bu rehber hazırlanma tarihinde bu temel commit'ten sonra eklenmiştir.
@@ -92,7 +92,7 @@ otorite kabul etmeyin. Bu rehber, güncel kaynak ve ana README kullanılmalıdı
 | [`ToolBridgeCommands.cs`](src/BricsCAD_UnifiedMenu/ToolBridgeCommands.cs) | Ana DLL'e kayıtlı komutları reflection ile yan DLL'lerdeki komut sınıflarına yönlendirir; yan DLL/bağımlılık çözümlemesi. |
 | [`LayerMaintenanceCommands.cs`](src/BricsCAD_UnifiedMenu/LayerMaintenanceCommands.cs) | Kullanılmayan katman araçları: seçilebilir AUDIT/PURGE işlemleri. |
 | [`LayerLabelCommands.cs`](src/BricsCAD_UnifiedMenu/LayerLabelCommands.cs) | Seçilen CAD vektörlerine katman adı etiketi. |
-| [`BlockExportCommands.cs`](src/BricsCAD_UnifiedMenu/BlockExportCommands.cs), [`BlockExportFileNames.cs`](src/BricsCAD_UnifiedMenu/BlockExportFileNames.cs) | Seçili blok tanımlarını ayrı DWG dosyalarına aktarma ve güvenli dosya adı belirleme. |
+| [`BlockExportCommands.cs`](src/BricsCAD_UnifiedMenu/BlockExportCommands.cs), [`BlockDrawingWriter.cs`](src/BricsCAD_UnifiedMenu/BlockDrawingWriter.cs), [`BlockExportFileNames.cs`](src/BricsCAD_UnifiedMenu/BlockExportFileNames.cs) | Seçili blok tanımını ve blok referansını ayrı DWG dosyasına aktarma ve güvenli dosya adı belirleme. |
 | [`BlockCenterCommands.cs`](src/BricsCAD_UnifiedMenu/BlockCenterCommands.cs), [`BlockCenterPolicy.cs`](src/BricsCAD_UnifiedMenu/BlockCenterPolicy.cs) | Blok tanımlarının merkezini düzenleme, ortak kullanımları yerinde koruma ve seçim politikası. |
 | [`CursorOrbitController.cs`](src/BricsCAD_UnifiedMenu/CursorOrbitController.cs) | İmleç altındaki noktayı merkez alan 3B orbit kontrolü. |
 
@@ -165,7 +165,9 @@ Blok aktarımında seçim sağ tıklama/Enter ile tamamlanır, ardından klasör
 seçilir. Aynı tanım birden çok kez seçilse bile bir DWG üretilir; mevcut dosya
 korunur ve yeni ad `_1`, `_2` şeklinde numaralandırılır. Dinamik bloklarda
 seçili örneğin görünümü, konumu veya attribute değerleri değil, orijinal
-blok tanımı aktarılır. Dış referanslar ve Windows dosya adı olarak geçersiz
+blok tanımı aktarılır. Çıktı model alanında patlatılmış çizim yerine aynı
+isimli tanımı kullanan bir blok referansı bulunur; öznitelik değerleri kaynak
+örnekten değil tanımın varsayılan değerlerinden oluşturulur. Dış referanslar ve Windows dosya adı olarak geçersiz
 blok isimleri raporlanır. Gerçek DWG/BricsCAD testi ayrıca gereklidir.
 
 Blok merkezi düzenleme, seçimden sonra kullanıcıya merkez sınır kutusu
@@ -313,8 +315,8 @@ kişisel verileri de depoya eklemeyin.
 
 1. Yeni bir geliştirme/test paketi hazırlamadan önce
    [`BricsCadUnifiedMenu.csproj`](src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj)
-   içindeki `Version` değerini artırın. Yerel 1.6.23'ten sonraki örnek
-   `1.6.24`'tür; önce gerçek güncel sürümü kontrol edin.
+   içindeki `Version` değerini artırın. Yerel 1.6.24'ten sonraki örnek
+   `1.6.25`'tir; önce gerçek güncel sürümü kontrol edin.
 2. `FileVersion` bu değerden `$(Version).0` olarak türetilir. CI ZIP adı ve
    `PackageContents.xml` `AppVersion` değerini de proje sürümünden alır.
 3. **Otomatik artış yoktur:** aynı commit'i yeniden çalıştırmak aynı ürün
@@ -425,6 +427,13 @@ dotnet run --project .\tests\BlockExport\BlockExport.csproj -c Release
 Bu testler gerçek CAD seçimini, blok geometrisinin konumunun korunmasını veya
 üretilen DWG'nin BricsCAD'de açılmasını sınamaz.
 
+[`tests/BlockCadIntegration`](tests/BlockCadIntegration) ayrı bir BricsCAD
+oturumunda çalıştırılabilecek CAD entegrasyon testidir. Çıktı DWG'sini yeniden
+açarak blok referansını, iç içe blokları, başlangıç noktasını, birimleri ve
+varsayılan özniteliği kontrol eder. Gerçek çizimle isteğe bağlı kontrol ve
+çalıştırma adımları test klasöründeki README'dedir. GitHub CI'da BricsCAD
+kurulu olmadığından bu CAD entegrasyon testi orada çalıştırılmaz.
+
 ## 11. Referans geçmişi ve açık durum
 
 Bu bölüm gelecekte değişebilir; tarihleri ve commit'leri kontrol edin:
@@ -434,6 +443,8 @@ Bu bölüm gelecekte değişebilir; tarihleri ve commit'leri kontrol edin:
 - `21ac880`: ürün sürümü 1.6.21; paket sürümü proje sürümünden alınır.
 - 1.6.22 çalışması: Blok İşlemleri düğmesi ve ayrı DWG aktarımı.
 - 1.6.23 çalışması: Blok Merkezi Düzenle; BricsCAD içinde manuel test edilmedi.
+- 1.6.24 çalışması: DWG dışa aktarma artık model alanında blok referansı içerir;
+  BricsCAD V26 üzerinde sentetik ve gerçek çizimde beş blok tanımı ile test edildi.
 - [1.6.21 GitHub Actions çalışması](https://github.com/yalcinsahin53/MyBricscadPlugin/actions/runs/46417403811):
   derleme ve CI LAS/HAG testleri başarılı. Bu bir **test artifact'i**, otomatik
   olarak kalıcı Release değil.

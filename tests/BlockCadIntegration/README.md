@@ -31,6 +31,21 @@ folder containing the seven named Amla, Ciau, Cili, Cisi, Fran, Frexj and Lain
 test drawings. This exercises the writer rather than the interactive dialog;
 check both the result file and QGIS rendering separately.
 
+Run `BLOCKSVGWIDETEST` in a new disposable drawing. It verifies wide polyline
+fills, legacy 2D entities, taper, arcs, corners, repeated vertices, unsupported
+3D thickness, nested nonuniform transformation, color and draw order. It also
+creates 11 reference block instances and SVGs for visual comparison. Set
+`BLOCK_WIDE_EXTRA=1` for the additional 12-fixture set, including wide arcs
+and legacy polylines. Inspect `wide-result.txt` for `PASS`.
+
+For visual validation, capture the BricsCAD graphics viewport after `ZOOM E`
+and run `compare_wide_polyline.py` in the QGIS Python environment with
+`--output-dir`, `--snapshot`, `--origin-x`, `--origin-y`, `--scale` and
+optionally `--extra`. The origin is the pixel position of the first fixture's
+local (0,0), and scale is pixels per drawing unit. Calibrate for each viewport;
+the test requires CAD/SVG mask overlap of at least 0.90 for each fixture and
+compares QGIS cache colors to Qt's SVG renderer.
+
 The test also constructs nested SOLID hatch boundaries for Normal, Outer and
 Ignore styles. Set `BLOCK_SVG_HATCH_SAMPLE` to the source legend DWG to export
 the two named foliage blocks into test DWGs, then convert and validate their

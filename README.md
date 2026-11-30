@@ -91,11 +91,17 @@ already written files remain in place.
 Source RGB colors and XY geometry proportions are retained. The SVG viewBox
 uses drawing coordinates and `data-dwg-units` records DWG units; QGIS controls
 the physical symbol size. Colors are fixed RGB values, not QGIS `param(...)`
-color controls. Lines, circles, arcs, ellipses, splines, zero-width polylines,
+color controls. Lines, circles, arcs, ellipses, splines, planar polylines,
 filled solids, points, nested blocks and planar SOLID and patterned hatches are supported.
 Hatch islands follow Normal, Outer and Ignore styles. Curves are approximated
 with line segments. Stroke width and point size are standardized; CAD line
 weights, entity dash patterns, transparency and PDMODE point symbols are not preserved.
+Polyline segment widths are exported as filled geometry, including tapered
+and curved segments, closed shapes and nested transforms. Arc boundaries and
+segment joins are approximate; affected blocks are reported for visual review.
+Zero-width segments retain the standard SVG stroke. Older simple 2D
+polylines are supported; width-bearing fitted/spline legacy 2D polylines and
+polylines with 3D thickness remain unsupported and are reported as errors.
 Patterned hatches are expanded using BricsCAD's calculated, clipped line segments
 and background solid geometry with its own color;
 the exporter rejects empty, unsupported or over-100,000-segment patterns. Hatch
@@ -117,7 +123,7 @@ shape and shift are not reproduced and the result can look substantially
 different. Each affected block is listed in the completion warning, and its
 SVG path contains a `data-gradient-approximation` attribute. Gradients without
 exactly two endpoint stops, invalid shift values and unsupported geometry remain errors.
-3D geometry, external references, and width-bearing polylines
+3D geometry and external references
 are not supported: affected SVGs are skipped and reported, not partially
 written. Other unsupported entity types are likewise reported.
 

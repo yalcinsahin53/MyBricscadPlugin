@@ -7,12 +7,13 @@ namespace BricsCadUnifiedMenu;
 
 internal static class BlockSvgWriter
 {
-    private sealed record Stroke(List<Point3d> Points, string Color, bool Filled = false);
+    private sealed record Stroke(List<Point3d> Points, string Color, bool Filled = false, bool ApproximateWidePolyline = false);
     private sealed record GradientFill(Point3d Start, Point3d End, Point3d Origin, Point3d XAxis, Point3d YAxis,
         List<string> Colors, bool Radial = false, double Radius = 0, string? Approximation = null);
     private sealed record HatchFill(List<List<Point3d>> Loops, string Color, GradientFill? Gradient = null);
     private sealed record SvgText(string Value, string Color, string Font, double Height, string Anchor,
         string Baseline, Point3d Origin, Point3d XAxis, Point3d YAxis, List<Point3d> Bounds);
+    private sealed record WideSegment(List<Point3d> Left, List<Point3d> Right, bool HasWidth);
 
     public static IReadOnlyList<string> Write(Database database, Transaction transaction, ObjectId recordId, string path,
         BlockSvgTextOptions? textOptions = null)
@@ -147,6 +148,8 @@ internal static class BlockSvgWriter
             .Select(h => h.Gradient!.Approximation!).ToList();
         if (texts.Count != 0)
             warnings.Add("Metinler SVG metni olarak yaklaşık aktarılmıştır; yazı tipi ve hizalama farklı görünebilir.");
+        if (strokes.Any(s => s.ApproximateWidePolyline))
+            warnings.Add("Genişlikli polyline eğrileri ve birleşimleri yaklaşık aktarılmıştır; görünümü kontrol edin.");
         return warnings;
     }
 
@@ -258,19 +261,134 @@ internal static class BlockSvgWriter
                     strokes.Add(new Stroke(new List<Point3d> { point.Position.TransformBy(transform) }, rgb));
                 else if (entity is Line line && line.StartPoint.DistanceTo(line.EndPoint) <= 1e-12)
                     strokes.Add(new Stroke(new List<Point3d> { line.StartPoint.TransformBy(transform) }, rgb));
+                else if (entity is Polyline2d legacy)
+                {
+                    bool hasWidth = legacy.Cast<ObjectId>()
+                        .Select(id => (Vertex2d)tr.GetObject(id, OpenMode.ForRead))
+                        .Any(vertex => vertex.StartWidth != 0 || vertex.EndWidth != 0);
+                    if (hasWidth)
+                    {
+                        if (legacy.PolyType != Poly2dType.SimplePoly)
+                            throw new InvalidOperationException("Genişlikli eğri veya spline uyumlu eski 2B polyline desteklenmiyor.");
+                        using var converted = new Polyline();
+                        converted.ConvertFrom(legacy, false);
+                        AddWidePolyline(converted, transform, rgb, strokes);
+                    }
+                    else
+                        strokes.Add(new Stroke(Sample(legacy, transform), rgb));
+                }
                 else if (entity is Curve curve)
                 {
                     if (curve is Polyline polyline &&
                         Enumerable.Range(0, polyline.NumberOfVertices).Any(i => polyline.GetStartWidthAt(i) != 0 || polyline.GetEndWidthAt(i) != 0))
-                        throw new InvalidOperationException("Genişlik atanmış polyline desteklenmiyor.");
-                    var points = Sample(curve, transform);
-                    strokes.Add(new Stroke(points, rgb));
+                        AddWidePolyline(polyline, transform, rgb, strokes);
+                    else
+                        strokes.Add(new Stroke(Sample(curve, transform), rgb));
                 }
                 else
                     throw new InvalidOperationException($"Desteklenmeyen nesne: {entity.GetType().Name}.");
             }
         }
         finally { stack.Remove(recordId); }
+    }
+
+    private static void AddWidePolyline(Polyline polyline, Matrix3d transform, string color, List<Stroke> strokes)
+    {
+        if (!double.IsFinite(polyline.Thickness) || Math.Abs(polyline.Thickness) > 1e-12)
+            throw new InvalidOperationException("Üç boyutlu kalınlığı olan polyline desteklenmiyor.");
+        int count = polyline.Closed ? polyline.NumberOfVertices : polyline.NumberOfVertices - 1;
+        if (count < 1) throw new InvalidOperationException("Polyline segmenti bulunamadı.");
+        if (count > 100000) throw new InvalidOperationException("Polyline çok fazla segment içeriyor.");
+        var segments = new List<WideSegment>(count);
+        int totalSamples = 0;
+        for (int i = 0; i < count; i++)
+        {
+            double startWidth = polyline.GetStartWidthAt(i), endWidth = polyline.GetEndWidthAt(i);
+            double bulge = polyline.GetBulgeAt(i);
+            if (!double.IsFinite(startWidth) || !double.IsFinite(endWidth) ||
+                startWidth < 0 || endWidth < 0 || !double.IsFinite(bulge))
+                throw new InvalidOperationException("Polyline genişliği veya yay parametresi geçersiz.");
+            if (polyline.GetPoint3dAt(i).DistanceTo(polyline.GetPoint3dAt((i + 1) % polyline.NumberOfVertices)) <= 1e-12)
+                continue;
+            int steps = bulge == 0 ? 1 : Math.Max(8, (int)Math.Ceiling(Math.Abs(4 * Math.Atan(bulge)) * 32 / Math.PI));
+            totalSamples += steps;
+            if (totalSamples > 100000) throw new InvalidOperationException("Polyline çok fazla yay segmenti içeriyor.");
+            double radius = double.PositiveInfinity;
+            if (bulge != 0)
+            {
+                using var arc = polyline.GetArcSegmentAt(i);
+                radius = arc.Radius;
+            }
+            if ((bulge != 0 && !double.IsFinite(radius)) || radius <= 0)
+                throw new InvalidOperationException("Polyline yay yarıçapı geçersiz.");
+            var left = new List<Point3d>(steps + 1);
+            var right = new List<Point3d>(steps + 1);
+            bool hasWidth = startWidth > 0 || endWidth > 0;
+            for (int j = 0; j <= steps; j++)
+            {
+                double fraction = (double)j / steps;
+                var point = polyline.GetPointAtParameter(i + fraction);
+                var tangent = polyline.GetFirstDerivative(i + Math.Clamp(fraction, 1e-8, 1 - 1e-8));
+                if (!double.IsFinite(point.X) || !double.IsFinite(point.Y) || !double.IsFinite(point.Z) ||
+                    !double.IsFinite(tangent.Length) || tangent.Length <= 1e-12)
+                    throw new InvalidOperationException("Polyline sıfır uzunluklu segment içeriyor.");
+                var normal = polyline.Normal.CrossProduct(tangent).GetNormal();
+                double halfWidth = Math.Min(radius, (startWidth + (endWidth - startWidth) * fraction) / 2);
+                left.Add(point + normal * halfWidth);
+                right.Add(point - normal * halfWidth);
+            }
+            segments.Add(new WideSegment(left, right, hasWidth));
+        }
+
+        count = segments.Count;
+        if (count == 0) throw new InvalidOperationException("Polyline sıfır uzunluklu segmentler içeriyor.");
+        int joins = polyline.Closed ? count : count - 1;
+        var bridges = new List<List<Point3d>?>(new List<Point3d>?[count]);
+        for (int i = 0; i < joins; i++)
+        {
+            var previous = segments[i];
+            var next = segments[(i + 1) % count];
+            if (!previous.HasWidth || !next.HasWidth) continue;
+            int end = previous.Left.Count - 1;
+            Point3d leftEnd = previous.Left[end], rightEnd = previous.Right[end];
+            Point3d leftStart = next.Left[0], rightStart = next.Right[0];
+            // Avoid extending a miter beyond either segment at very sharp turns.
+            double joinLimit = Math.Min((previous.Left[0] - leftEnd).Length, (next.Left[^1] - leftStart).Length);
+            if (TryJoin(previous.Left[end - 1], leftEnd, leftStart, next.Left[1], polyline.Normal, joinLimit, out var leftJoin) &&
+                TryJoin(previous.Right[end - 1], rightEnd, rightStart, next.Right[1], polyline.Normal, joinLimit, out var rightJoin))
+            {
+                previous.Left[end] = next.Left[0] = leftJoin;
+                previous.Right[end] = next.Right[0] = rightJoin;
+            }
+            else
+                bridges[i] = new List<Point3d> { leftEnd, leftStart, rightStart, rightEnd };
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            var segment = segments[i];
+            if (segment.HasWidth)
+                strokes.Add(new Stroke(segment.Left.Concat(segment.Right.AsEnumerable().Reverse())
+                    .Select(p => p.TransformBy(transform)).ToList(), color, true, true));
+            else
+                strokes.Add(new Stroke(segment.Left.Select(p => p.TransformBy(transform)).ToList(), color));
+            if (bridges[i] is { } bridge)
+                strokes.Add(new Stroke(bridge.Select(p => p.TransformBy(transform)).ToList(), color, true, true));
+        }
+    }
+
+    private static bool TryJoin(Point3d a, Point3d b, Point3d c, Point3d d, Vector3d normal, double joinLimit, out Point3d join)
+    {
+        var u = b - a;
+        var v = d - c;
+        double determinant = u.CrossProduct(v).DotProduct(normal);
+        join = b;
+        if (u.Length <= 1e-12 || v.Length <= 1e-12 ||
+            Math.Abs(determinant) <= u.Length * v.Length * 1e-10) return false;
+        double t = (c - b).CrossProduct(v).DotProduct(normal) / determinant;
+        join = b + u * t;
+        return double.IsFinite(join.X) && double.IsFinite(join.Y) && double.IsFinite(join.Z) &&
+            (join - b).Length <= joinLimit && (join - c).Length <= joinLimit;
     }
 
     private static void AddMText(Transaction tr, MText text, Matrix3d transform, string color,

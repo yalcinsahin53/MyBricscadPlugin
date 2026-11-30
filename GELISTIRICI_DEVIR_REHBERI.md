@@ -4,7 +4,13 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.33 (test sürümü)
+**Yerel ürün sürümü:** 1.6.34 (test sürümü)
+
+**Polyline genişliği:** Düz ve değişken genişlikli 2B polyline segmentleri,
+yayları ve basit eski 2B polyline'lar SVG'ye dolu vektör geometri olarak
+aktarılır. Yay sınırları ve segment birleşimleri yaklaşık olduğundan etkilenen
+bloklar sonuçta görsel kontrol için belirtilir. 3B kalınlık ve genişlikli
+fit/spline tipindeki eski 2B polyline'lar desteklenmez, hata olarak bildirilir.
 
 **Metin ve öznitelik:** SVG işleminde, her blok için bulunan düz metin ve
 her Attribute etiketi ayrı seçilir; işaretlenmeyenler aktarılmaz. Üst seviye

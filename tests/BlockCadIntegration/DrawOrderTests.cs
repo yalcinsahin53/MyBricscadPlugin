@@ -1,7 +1,7 @@
 using System.IO;
 using System.Xml.Linq;
 using BricsCadUnifiedMenu;
-using Bricscad.ApplicationServices;
+using BcadApplication = Bricscad.ApplicationServices.Application;
 using Teigha.DatabaseServices;
 using Teigha.Geometry;
 using Teigha.Runtime;
@@ -17,7 +17,7 @@ public sealed class DrawOrderTests
             ?? throw new InvalidOperationException("BLOCK_CAD_TEST_OUTPUT is not set.");
         try
         {
-            var doc = Application.DocumentManager.MdiActiveDocument;
+            var doc = BcadApplication.DocumentManager.MdiActiveDocument;
             using var tr = doc.Database.TransactionManager.StartTransaction();
             var table = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForWrite);
             var model = (BlockTableRecord)tr.GetObject(table[BlockTableRecord.ModelSpace], OpenMode.ForWrite);

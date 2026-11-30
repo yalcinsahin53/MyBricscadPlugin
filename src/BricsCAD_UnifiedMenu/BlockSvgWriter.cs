@@ -11,17 +11,24 @@ internal static class BlockSvgWriter
     private sealed record GradientFill(Point3d Start, Point3d End, Point3d Origin, Point3d XAxis, Point3d YAxis,
         List<string> Colors, bool Radial = false, double Radius = 0, string? Approximation = null);
     private sealed record HatchFill(List<List<Point3d>> Loops, string Color, GradientFill? Gradient = null);
+    private sealed record SvgText(string Value, string Color, string Font, double Height, string Anchor,
+        string Baseline, Point3d Origin, Point3d XAxis, Point3d YAxis, List<Point3d> Bounds);
 
-    public static IReadOnlyList<string> Write(Database database, Transaction transaction, ObjectId recordId, string path)
+    public static IReadOnlyList<string> Write(Database database, Transaction transaction, ObjectId recordId, string path,
+        BlockSvgTextOptions? textOptions = null)
     {
         var strokes = new List<Stroke>();
         var hatches = new Dictionary<int, HatchFill>();
+        var texts = new Dictionary<int, SvgText>();
         var stack = new HashSet<ObjectId>();
         var layerTable = (LayerTable)transaction.GetObject(database.LayerTableId, OpenMode.ForRead);
-        Collect(transaction, recordId, Matrix3d.Identity, layerTable["0"], "rgb(0,0,0)", stack, strokes, hatches);
+        Collect(transaction, recordId, Matrix3d.Identity, layerTable["0"], "rgb(0,0,0)", stack, strokes, hatches,
+            texts, textOptions ?? BlockSvgTextOptions.None, null);
         if (strokes.Count == 0) throw new InvalidOperationException("Görünür ve desteklenen geometri bulunamadı.");
 
-        var points = strokes.SelectMany(s => s.Points).Concat(hatches.Values.SelectMany(h => h.Loops.SelectMany(l => l))).ToArray();
+        var points = strokes.SelectMany(s => s.Points).Concat(hatches.Values.SelectMany(h => h.Loops.SelectMany(l => l)))
+            .Concat(texts.Values.SelectMany(t => t.Bounds)).ToArray();
+        if (points.Length == 0) throw new InvalidOperationException("Görünür ve desteklenen geometri bulunamadı.");
         double z = points[0].Z;
         if (points.Any(p => Math.Abs(p.Z - z) > 1e-7))
             throw new InvalidOperationException("3B veya XY düzlemine paralel olmayan geometri desteklenmiyor.");
@@ -84,6 +91,24 @@ internal static class BlockSvgWriter
         for (int index = 0; index < strokes.Count; index++)
         {
             var stroke = strokes[index];
+            if (texts.TryGetValue(index, out var text))
+            {
+                var o = text.Origin;
+                var x = text.XAxis - o;
+                var y = text.YAxis - o;
+                writer.WriteStartElement("text", ns);
+                writer.WriteAttributeString("transform",
+                    $"matrix({Num(x.X)} {Num(-x.Y)} {Num(y.X)} {Num(-y.Y)} {Num(o.X)} {Num(-o.Y)})");
+                writer.WriteAttributeString("font-family", text.Font);
+                writer.WriteAttributeString("font-size", Num(text.Height));
+                writer.WriteAttributeString("text-anchor", text.Anchor);
+                writer.WriteAttributeString("dominant-baseline", text.Baseline);
+                writer.WriteAttributeString("fill", text.Color);
+                writer.WriteAttributeString("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve");
+                writer.WriteString(text.Value);
+                writer.WriteEndElement();
+                continue;
+            }
             if (hatches.TryGetValue(index, out var hatch))
             {
                 writer.WriteStartElement("path", ns);
@@ -118,12 +143,16 @@ internal static class BlockSvgWriter
             writer.WriteEndElement();
         }
         writer.WriteEndElement();
-        return hatches.Values.Where(h => h.Gradient?.Approximation != null)
-            .Select(h => h.Gradient!.Approximation!).ToArray();
+        var warnings = hatches.Values.Where(h => h.Gradient?.Approximation != null)
+            .Select(h => h.Gradient!.Approximation!).ToList();
+        if (texts.Count != 0)
+            warnings.Add("Metinler SVG metni olarak yaklaşık aktarılmıştır; yazı tipi ve hizalama farklı görünebilir.");
+        return warnings;
     }
 
     private static void Collect(Transaction tr, ObjectId recordId, Matrix3d transform, ObjectId inheritedLayer,
-        string inheritedColor, HashSet<ObjectId> stack, List<Stroke> strokes, Dictionary<int, HatchFill> hatches)
+        string inheritedColor, HashSet<ObjectId> stack, List<Stroke> strokes, Dictionary<int, HatchFill> hatches,
+        Dictionary<int, SvgText> texts, BlockSvgTextOptions options, HashSet<string>? overriddenTags)
     {
         if (!stack.Add(recordId)) throw new InvalidOperationException("İç içe bloklarda döngü bulundu.");
         try
@@ -147,9 +176,55 @@ internal static class BlockSvgWriter
                 string rgb = color == null ? inheritedColor : Rgb(color);
                 if (entity is BlockReference reference)
                 {
-                    if (reference.AttributeCollection.Count > 0)
-                        throw new InvalidOperationException("Öznitelikli bloklar SVG'ye henüz dönüştürülemiyor.");
-                    Collect(tr, reference.BlockTableRecord, transform * reference.BlockTransform, layerId, rgb, stack, strokes, hatches);
+                    var attributes = reference.AttributeCollection.Cast<ObjectId>()
+                        .Select(id => (AttributeReference)tr.GetObject(id, OpenMode.ForRead)).ToArray();
+                    var overrides = new HashSet<string>(attributes.Select(a => a.Tag), StringComparer.OrdinalIgnoreCase);
+                    Collect(tr, reference.BlockTableRecord, transform * reference.BlockTransform, layerId, rgb, stack, strokes,
+                        hatches, texts, options, overrides);
+                    foreach (var attribute in attributes)
+                    {
+                        if (!attribute.Visible || attribute.Invisible || !options.AttributeTags.Contains(attribute.Tag)) continue;
+                        var attrLayer = (LayerTableRecord)tr.GetObject(attribute.LayerId, OpenMode.ForRead);
+                        if (attrLayer.Name == "0") attrLayer = (LayerTableRecord)tr.GetObject(layerId, OpenMode.ForRead);
+                        if (attrLayer.IsOff || attrLayer.IsFrozen) continue;
+                        var attrColor = attribute.Color;
+                        string attrRgb = attrColor.IsByBlock ? rgb : Rgb(attrColor.IsByLayer ? attrLayer.Color : attrColor);
+                        if (attribute.IsMTextAttribute)
+                        {
+                            using var multiAttribute = attribute.MTextAttribute;
+                            AddMText(tr, multiAttribute, transform, attrRgb, strokes, texts);
+                        }
+                        else AddText(tr, attribute, transform, attrRgb, strokes, texts);
+                    }
+                }
+                else if (entity is AttributeDefinition definition)
+                {
+                    if (definition.Invisible || !options.AttributeTags.Contains(definition.Tag) ||
+                        (!definition.Constant && overriddenTags != null && overriddenTags.Contains(definition.Tag))) continue;
+                    if (definition.IsMTextAttributeDefinition)
+                    {
+                        using var multiDefinition = definition.MTextAttributeDefinition;
+                        AddMText(tr, multiDefinition, transform, rgb, strokes, texts);
+                    }
+                    else AddText(tr, definition, transform, rgb, strokes, texts);
+                }
+                else if (entity is AttributeReference attribute)
+                {
+                    if (attribute.Invisible || !options.AttributeTags.Contains(attribute.Tag)) continue;
+                    if (attribute.IsMTextAttribute)
+                    {
+                        using var multiAttribute = attribute.MTextAttribute;
+                        AddMText(tr, multiAttribute, transform, rgb, strokes, texts);
+                    }
+                    else AddText(tr, attribute, transform, rgb, strokes, texts);
+                }
+                else if (entity is DBText single)
+                {
+                    if (options.IncludeText) AddText(tr, single, transform, rgb, strokes, texts);
+                }
+                else if (entity is MText multi)
+                {
+                    if (options.IncludeText) AddMText(tr, multi, transform, rgb, strokes, texts);
                 }
                 else if (entity is Hatch hatch)
                 {
@@ -160,6 +235,7 @@ internal static class BlockSvgWriter
                         hatches.Add(strokes.Count, new HatchFill(loops, rgb, gradient));
                         strokes.Add(new Stroke(new List<Point3d>(), rgb));
                     }
+
                     else if (string.Equals(hatch.PatternName, "SOLID", StringComparison.OrdinalIgnoreCase))
                     {
                         hatches.Add(strokes.Count, new HatchFill(loops, rgb));
@@ -195,6 +271,98 @@ internal static class BlockSvgWriter
             }
         }
         finally { stack.Remove(recordId); }
+    }
+
+    private static void AddMText(Transaction tr, MText text, Matrix3d transform, string color,
+        List<Stroke> strokes, Dictionary<int, SvgText> texts)
+    {
+        if (text.HasFields) throw new InvalidOperationException("Alan içeren çok satırlı metin henüz desteklenmiyor.");
+        var parts = new DBObjectCollection();
+        try
+        {
+            text.Explode(parts);
+            if (parts.Count == 0 && !string.IsNullOrEmpty(text.Text))
+                throw new InvalidOperationException("Çok satırlı metin parçalarına ayrılamadı.");
+            foreach (DBObject part in parts)
+            {
+                if (part is not DBText fragment)
+                    throw new InvalidOperationException($"Desteklenmeyen çok satırlı metin parçası: {part.GetType().Name}.");
+                string fragmentColor = fragment.Color.IsByBlock || fragment.Color.IsByLayer ? color : Rgb(fragment.Color);
+                AddText(tr, fragment, transform, fragmentColor, strokes, texts);
+            }
+        }
+        finally { foreach (DBObject part in parts) part.Dispose(); parts.Dispose(); }
+    }
+
+    private static void AddText(Transaction tr, DBText text, Matrix3d transform, string color,
+        List<Stroke> strokes, Dictionary<int, SvgText> texts)
+    {
+        if (text.HasFields) throw new InvalidOperationException("Alan içeren metin henüz desteklenmiyor.");
+        if (string.IsNullOrEmpty(text.TextString)) return;
+        if (!text.Normal.IsEqualTo(Vector3d.ZAxis)) throw new InvalidOperationException("XY düzleminde olmayan metin desteklenmiyor.");
+        if (!double.IsFinite(text.Height) || text.Height <= 0 || !double.IsFinite(text.WidthFactor) || text.WidthFactor <= 0)
+            throw new InvalidOperationException("Metin boyutu geçersiz.");
+        if (Math.Abs(text.Oblique) > 1e-10 || text.HorizontalMode == TextHorizontalMode.TextAlign ||
+            text.HorizontalMode == TextHorizontalMode.TextFit)
+            throw new InvalidOperationException("Eğik veya hizaya sığdırılmış metin henüz desteklenmiyor.");
+        string value = text.TextString.Replace("%%d", "°", StringComparison.OrdinalIgnoreCase)
+            .Replace("%%p", "±", StringComparison.OrdinalIgnoreCase)
+            .Replace("%%c", "⌀", StringComparison.OrdinalIgnoreCase);
+        if (value.Contains("%%", StringComparison.Ordinal))
+            throw new InvalidOperationException("Bu metindeki özel CAD biçim kodu henüz desteklenmiyor.");
+        XmlConvert.VerifyXmlChars(value);
+        var style = (TextStyleTableRecord)tr.GetObject(text.TextStyleId, OpenMode.ForRead);
+        if (style.IsVertical) throw new InvalidOperationException("Dikey yazı stili henüz desteklenmiyor.");
+        string font = style.Font.TypeFace;
+        if (string.IsNullOrWhiteSpace(font)) font = "sans-serif";
+        string anchor = text.HorizontalMode switch
+        {
+            TextHorizontalMode.TextCenter or TextHorizontalMode.TextMid => "middle",
+            TextHorizontalMode.TextRight => "end",
+            _ => "start"
+        };
+        string baseline = text.VerticalMode switch
+        {
+            TextVerticalMode.TextTop => "text-before-edge",
+            TextVerticalMode.TextVerticalMid => "middle",
+            TextVerticalMode.TextBottom => "text-after-edge",
+            _ => "alphabetic"
+        };
+        Point3d pos = text.IsDefaultAlignment ? text.Position : text.AlignmentPoint;
+        double cos = Math.Cos(text.Rotation), sin = Math.Sin(text.Rotation);
+        double sx = text.WidthFactor * (text.IsMirroredInX ? -1 : 1);
+        double sy = text.IsMirroredInY ? -1 : 1;
+        Point3d o = pos.TransformBy(transform);
+        Point3d x = (pos + new Vector3d(cos * sx, sin * sx, 0)).TransformBy(transform);
+        Point3d y = (pos + new Vector3d(sin * sy, -cos * sy, 0)).TransformBy(transform);
+        Extents3d ext;
+        if (text is AttributeDefinition || text is AttributeReference)
+        {
+            using var copy = new DBText();
+            copy.SetDatabaseDefaults(text.Database);
+            copy.TextStyleId = text.TextStyleId;
+            copy.TextString = text.TextString;
+            copy.Height = text.Height;
+            copy.WidthFactor = text.WidthFactor;
+            copy.Position = text.Position;
+            copy.Rotation = text.Rotation;
+            copy.IsMirroredInX = text.IsMirroredInX;
+            copy.IsMirroredInY = text.IsMirroredInY;
+            copy.HorizontalMode = text.HorizontalMode;
+            copy.VerticalMode = text.VerticalMode;
+            if (!text.IsDefaultAlignment) copy.AlignmentPoint = text.AlignmentPoint;
+            ext = copy.GeometricExtents;
+        }
+        else ext = text.GeometricExtents;
+        double padding = text.Height * 0.3;
+        var bounds = new[] {
+            new Point3d(ext.MinPoint.X - padding, ext.MinPoint.Y - padding, ext.MinPoint.Z),
+            new Point3d(ext.MaxPoint.X + padding, ext.MaxPoint.Y + padding, ext.MaxPoint.Z),
+            new Point3d(ext.MinPoint.X - padding, ext.MaxPoint.Y + padding, ext.MinPoint.Z),
+            new Point3d(ext.MaxPoint.X + padding, ext.MinPoint.Y - padding, ext.MaxPoint.Z)
+        }.Select(p => p.TransformBy(transform)).ToList();
+        texts.Add(strokes.Count, new SvgText(value, color, font, text.Height, anchor, baseline, o, x, y, bounds));
+        strokes.Add(new Stroke(new List<Point3d>(), color));
     }
 
     private static GradientFill ReadGradient(Hatch hatch, Matrix3d transform)

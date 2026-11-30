@@ -23,6 +23,14 @@ and `svg-result.txt` go into `BLOCK_CAD_TEST_OUTPUT`. The sample test exercises
 the writer directly, not the ribbon or interactive folder dialogs. QGIS
 rendering is a separate manual integration check.
 
+The `BLOCKSVGTEXTTEST` command exercises per-block ordinary-text and per-tag
+attribute inclusion/exclusion, XML escaping, MText, nested reference values,
+default attribute values and text-only blocks. It writes `text-result.txt` and
+SVGs to `BLOCK_CAD_TEST_OUTPUT`. Optionally set `BLOCK_SVG_TEXT_SAMPLES` to the
+folder containing the seven named Amla, Ciau, Cili, Cisi, Fran, Frexj and Lain
+test drawings. This exercises the writer rather than the interactive dialog;
+check both the result file and QGIS rendering separately.
+
 The test also constructs nested SOLID hatch boundaries for Normal, Outer and
 Ignore styles. Set `BLOCK_SVG_HATCH_SAMPLE` to the source legend DWG to export
 the two named foliage blocks into test DWGs, then convert and validate their

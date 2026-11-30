@@ -21,7 +21,7 @@ public sealed class BlockSvgCommands
         if (outputDialog.ShowDialog() != WinForms.DialogResult.OK) return;
 
         var issues = new List<string>();
-        var approximations = new List<string>();
+        var warningsList = new List<string>();
         int written = 0;
         try
         {
@@ -52,10 +52,26 @@ public sealed class BlockSvgCommands
                         {
                             if (!BlockExportFileNames.IsValidBlockName(block.Name))
                                 throw new InvalidOperationException("Ad Windows dosya adı olarak kullanılamıyor.");
-                            var warnings = BlockSvgWriter.Write(database, transaction, block.Id, temporary);
+                            var inventory = BlockSvgTextInspector.Inspect(transaction, block.Id);
+                            var options = BlockSvgTextOptions.None;
+                            if (inventory.HasText || inventory.AttributeTags.Count > 0)
+                            {
+                                using var dialog = new BlockSvgTextDialog(label, inventory);
+                                if (dialog.ShowDialog() != WinForms.DialogResult.OK)
+                                {
+                                    string cancelled = $"İşlem iptal edildi. Önceden kaydedilen {written} SVG dosyası korunmuştur.";
+                                    if (warningsList.Count > 0) cancelled += "\n\nYaklaşık gösterimler:\n" + string.Join("\n", warningsList);
+                                    if (issues.Count > 0) cancelled += "\n\nDönüştürülemeyenler:\n" + string.Join("\n", issues);
+                                    document.Editor.WriteMessage("\n" + cancelled);
+                                    WinForms.MessageBox.Show(cancelled, "SVG Oluştur", WinForms.MessageBoxButtons.OK, WinForms.MessageBoxIcon.Information);
+                                    return;
+                                }
+                                options = dialog.GetOptions();
+                            }
+                            var warnings = BlockSvgWriter.Write(database, transaction, block.Id, temporary, options);
                             string destination = BlockSvgFileNames.MoveWithoutOverwrite(temporary, outputDialog.SelectedPath, block.Name);
                             foreach (string warning in warnings)
-                                approximations.Add($"{label} → {Path.GetFileName(destination)}: {warning}");
+                                warningsList.Add($"{label} → {Path.GetFileName(destination)}: {warning}");
                             document.Editor.WriteMessage($"\nSVG kaydedildi: {destination}");
                             written++;
                         }
@@ -72,12 +88,12 @@ public sealed class BlockSvgCommands
             }
             string summary = $"{files.Length} DWG tarandı, {written} SVG kaydedildi.";
             if (written > 0) summary += "\nEğriler yaklaşık çizgilerle gösterilir; çizgi kalınlığı ve nokta simgeleri standartlaştırılır. Çizgi tipi ve saydamlık korunmaz.";
-            if (approximations.Count > 0)
-                summary += "\n\nYaklaşık gradyan kullanılanlar (görsel olarak kontrol edin):\n" + string.Join("\n", approximations);
+            if (warningsList.Count > 0)
+                summary += "\n\nYaklaşık gösterimler (görsel olarak kontrol edin):\n" + string.Join("\n", warningsList);
             if (issues.Count > 0) summary += "\n\nDönüştürülemeyenler:\n" + string.Join("\n", issues);
             document.Editor.WriteMessage("\n" + summary);
             WinForms.MessageBox.Show(summary, "SVG Oluştur", WinForms.MessageBoxButtons.OK,
-                issues.Count == 0 && approximations.Count == 0 ? WinForms.MessageBoxIcon.Information : WinForms.MessageBoxIcon.Warning);
+                issues.Count == 0 && warningsList.Count == 0 ? WinForms.MessageBoxIcon.Information : WinForms.MessageBoxIcon.Warning);
         }
         catch (System.Exception ex)
         {

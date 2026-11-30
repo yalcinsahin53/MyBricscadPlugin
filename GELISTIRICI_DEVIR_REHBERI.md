@@ -4,7 +4,14 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.32 (test sürümü)
+**Yerel ürün sürümü:** 1.6.33 (test sürümü)
+
+**Metin ve öznitelik:** SVG işleminde, her blok için bulunan düz metin ve
+her Attribute etiketi ayrı seçilir; işaretlenmeyenler aktarılmaz. Üst seviye
+tanımlar varsayılan değerini, iç blok referansları kendi öznitelik değerini
+kullanır. Metin SVG text olarak aktarılır; font, konum ve görünüm yaklaşık
+olabilir ve uyarı verilir. CAD alanları, eğik/sığdırılmış veya dikey metin
+ve desteklenmeyen zengin metin parçaları seçildiğinde açıkça raporlanır.
 
 **Devam eden çalışma:** Merkezli, iki uç renkli LINEAR, CYLINDER ve
 INVCYLINDER hatch için vektörel SVG desteği ve çizim sırası yerel kaynakta

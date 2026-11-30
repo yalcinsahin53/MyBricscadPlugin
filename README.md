@@ -78,6 +78,16 @@ using on production drawings.
 **SVG Oluştur** (`BLOKSVGOLUSTUR`) converts named block definitions in DWGs
 from one folder to individual SVG files in another; if a DWG has no named
 blocks, its model space is used instead. Existing SVG files are not overwritten.
+For each block containing text or attributes, a selection dialog offers ordinary
+text and each detected attribute tag separately; unchecked entries are omitted.
+Top-level attribute definitions use their default values. Nested block references
+use their stored attribute values, while constant definitions remain constant.
+Text is exported as SVG text with an approximation warning; font availability,
+SHX fonts and text alignment may change its appearance on another system. CAD
+fields, oblique/fitted or vertical text and unsupported rich-text fragments
+are reported as errors when selected, not silently omitted. If all visible
+content is excluded, no empty SVG is written. Cancel stops further processing;
+already written files remain in place.
 Source RGB colors and XY geometry proportions are retained. The SVG viewBox
 uses drawing coordinates and `data-dwg-units` records DWG units; QGIS controls
 the physical symbol size. Colors are fixed RGB values, not QGIS `param(...)`
@@ -107,7 +117,7 @@ shape and shift are not reproduced and the result can look substantially
 different. Each affected block is listed in the completion warning, and its
 SVG path contains a `data-gradient-approximation` attribute. Gradients without
 exactly two endpoint stops, invalid shift values and unsupported geometry remain errors.
-3D geometry, text, attributes, external references, and width-bearing polylines
+3D geometry, external references, and width-bearing polylines
 are not supported: affected SVGs are skipped and reported, not partially
 written. Other unsupported entity types are likewise reported.
 

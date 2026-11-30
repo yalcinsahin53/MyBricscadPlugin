@@ -4,6 +4,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BricsCAD.26.NET" Version="26.2.3">
@@ -12,6 +13,8 @@
     </PackageReference>
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockDrawingWriter.cs" Link="BlockDrawingWriter.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgWriter.cs" Link="BlockSvgWriter.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgTextOptions.cs" Link="BlockSvgTextOptions.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgTextDialog.cs" Link="BlockSvgTextDialog.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgFileNames.cs" Link="BlockSvgFileNames.cs" />
   </ItemGroup>
 </Project>

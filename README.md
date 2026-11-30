@@ -32,7 +32,11 @@ BricsCAD's compile-time assemblies are not redistributed. The final bundle inclu
 
 Push a version tag such as `bricscad-unified-menu-v1.6.21`. GitHub Actions builds all three projects, verifies the bundle contents, and publishes a ZIP GitHub Release. Pull requests and pushes to `main` run the same build and package validation without publishing a release.
 
-Before tagging a new release, update the version in `src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj` and keep the tag version in sync.
+Before each new test build or release, increment `Version` in
+`src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj`. The menu file version,
+bundle metadata and ZIP filename use this version. Release tags must match it.
+Version increments are made in source control; rerunning the same commit does
+not automatically increment the version.
 
 ## PDAL runtime
 

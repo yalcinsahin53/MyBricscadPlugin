@@ -75,10 +75,12 @@ jobs:
             Get-ChildItem package -Recurse -Filter $name -ErrorAction SilentlyContinue | Remove-Item -Force
           }
 
-          $version = "1.6.20"
+          [xml]$menuProject = Get-Content "src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj" -Raw
+          $version = [string]$menuProject.Project.PropertyGroup.Version
+          if ($version -notmatch "^\d+\.\d+\.\d+$") { throw "Invalid unified menu project version: $version" }
           if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $version = $env:GITHUB_REF_NAME -replace "^bricscad-unified-menu-v", ""
-            if ($version -notmatch "^\d+\.\d+\.\d+$") { throw "Invalid release version tag: $env:GITHUB_REF_NAME" }
+            $tagVersion = $env:GITHUB_REF_NAME -replace "^bricscad-unified-menu-v", ""
+            if ($tagVersion -ne $version) { throw "Release tag version $tagVersion does not match project version $version." }
           }
 
           @"

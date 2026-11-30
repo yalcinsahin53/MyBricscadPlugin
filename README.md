@@ -82,11 +82,14 @@ Source RGB colors and XY geometry proportions are retained. The SVG viewBox
 uses drawing coordinates and `data-dwg-units` records DWG units; QGIS controls
 the physical symbol size. Colors are fixed RGB values, not QGIS `param(...)`
 color controls. Lines, circles, arcs, ellipses, splines, zero-width polylines,
-filled solids, points, nested blocks and planar SOLID hatches are supported.
+filled solids, points, nested blocks and planar SOLID and patterned hatches are supported.
 Hatch islands follow Normal, Outer and Ignore styles. Curves are approximated
 with line segments. Stroke width and point size are standardized; CAD line
-weights, dash patterns, transparency and PDMODE point symbols are not preserved. 3D geometry,
-text, attributes, patterned or gradient hatches, external references, and width-bearing polylines
+weights, entity dash patterns, transparency and PDMODE point symbols are not preserved.
+Patterned hatches are expanded using BricsCAD's calculated, clipped line segments;
+the exporter rejects empty, unsupported or over-100,000-segment patterns. Hatch
+line widths are standardized with other SVG strokes. 3D geometry, text, attributes, gradient
+hatches, external references, and width-bearing polylines
 are not supported: affected SVGs are skipped and reported, not partially
 written. Other unsupported entity types are likewise reported.
 

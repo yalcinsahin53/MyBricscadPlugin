@@ -4,7 +4,7 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.26
+**Yerel ürün sürümü:** 1.6.27
 
 **Temel kaynak commit'i:** `21ac88062c7f042d2993bebb9ceb738d8607d6eb`;
 blok işlemleri ve bu rehber hazırlanma tarihinde bu temel commit'ten sonra eklenmiştir.
@@ -316,8 +316,8 @@ kişisel verileri de depoya eklemeyin.
 
 1. Yeni bir geliştirme/test paketi hazırlamadan önce
    [`BricsCadUnifiedMenu.csproj`](src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj)
-   içindeki `Version` değerini artırın. Yerel 1.6.26'dan sonraki örnek
-   `1.6.27`'dir; önce gerçek güncel sürümü kontrol edin.
+   içindeki `Version` değerini artırın. Yerel 1.6.27'den sonraki örnek
+   `1.6.28`'dir; önce gerçek güncel sürümü kontrol edin.
 2. `FileVersion` bu değerden `$(Version).0` olarak türetilir. CI ZIP adı ve
    `PackageContents.xml` `AppVersion` değerini de proje sürümünden alır.
 3. **Otomatik artış yoktur:** aynı commit'i yeniden çalıştırmak aynı ürün
@@ -455,6 +455,9 @@ Bu bölüm gelecekte değişebilir; tarihleri ve commit'leri kontrol edin:
   Ignore dolgu stilleri SVG'ye aktarılır; desenli ve gradyanlı hatch'ler
   raporlanır. Metin filtreleme bu sürüme dahil değildir. Gerçek hatch örnekleri
   `BLOCK_SVG_HATCH_SAMPLE` ortam değişkeni ile CAD testinde sınanabilir.
+- 1.6.27 çalışması: desenli hatch'lerde BricsCAD tarafından hesaplanmış
+  çizgi/noktalar SVG'ye aktarılır; 100.000 çizgiden yoğun ve desteklenmeyen
+  nesne içeren desenler raporlanır. Gradyan hatch henüz desteklenmez.
 - [1.6.21 GitHub Actions çalışması](https://github.com/yalcinsahin53/MyBricscadPlugin/actions/runs/46417403811):
   derleme ve CI LAS/HAG testleri başarılı. Bu bir **test artifact'i**, otomatik
   olarak kalıcı Release değil.

@@ -69,6 +69,8 @@ public sealed class BlockSvgTests
             string message = "PASS: nested transform, RGB, solid fill, viewBox, units and 3D rejection.";
             TestHatchStyles(folder);
             message += "\nPASS: solid hatch Normal, Outer and Ignore nested boundary output.";
+            TestPatterns(folder);
+            message += "\nPASS: ANSI31, ANSI32, ANSI33, ANSI34 and ANSI37 pattern geometry survives DWG roundtrip.";
             string? hatchSample = Environment.GetEnvironmentVariable("BLOCK_SVG_HATCH_SAMPLE");
             if (!string.IsNullOrWhiteSpace(hatchSample))
             {
@@ -160,6 +162,104 @@ public sealed class BlockSvgTests
                 "Unexpected nested loop count for " + style);
         }
         tr.Commit();
+    }
+
+    private static void TestPatterns(string folder)
+    {
+        XNamespace ns = "http://www.w3.org/2000/svg";
+        foreach (string pattern in new[] { "ANSI31", "ANSI32", "ANSI33", "ANSI34", "ANSI37" })
+        {
+            string dwg = Path.Combine(folder, "pattern-" + pattern + ".dwg");
+            using (var db = new Database(true, true))
+            {
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+                    var model = (BlockTableRecord)tr.GetObject(table[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    var record = new BlockTableRecord { Name = "PatternBlock" };
+                    ObjectId recordId = table.Add(record);
+                    tr.AddNewlyCreatedDBObject(record, true);
+                    var reference = new BlockReference(Point3d.Origin, recordId);
+                    model.AppendEntity(reference);
+                    tr.AddNewlyCreatedDBObject(reference, true);
+                    var hatch = new Hatch { Color = Teigha.Colors.Color.FromRgb(19, 76, 0) };
+                    record.AppendEntity(hatch);
+                    tr.AddNewlyCreatedDBObject(hatch, true);
+                    hatch.SetHatchPattern(HatchPatternType.PreDefined, pattern);
+                    hatch.PatternAngle = Math.PI / 7;
+                    hatch.PatternScale = 1.4;
+                    hatch.SetHatchPattern(HatchPatternType.PreDefined, pattern);
+                    hatch.AppendLoop(HatchLoopTypes.External,
+                        new Point2dCollection { new(0, 0), new(10, 0), new(10, 10), new(0, 10) },
+                        new DoubleCollection { 0, 0, 0, 0 });
+                    hatch.AppendLoop(HatchLoopTypes.Default,
+                        new Point2dCollection { new(4, 4), new(6, 4), new(6, 6), new(4, 6) },
+                        new DoubleCollection { 0, 0, 0, 0 });
+                    hatch.EvaluateHatch(true);
+                    tr.Commit();
+                }
+                db.SaveAs(dwg, DwgVersion.Current);
+            }
+            using var saved = new Database(false, true);
+            saved.ReadDwgFile(dwg, FileOpenMode.OpenForReadAndAllShare, false, "");
+            using var savedTr = saved.TransactionManager.StartTransaction();
+            var savedTable = (BlockTable)savedTr.GetObject(saved.BlockTableId, OpenMode.ForRead);
+            var modelRecord = (BlockTableRecord)savedTr.GetObject(savedTable["PatternBlock"], OpenMode.ForRead);
+            var savedHatch = (Hatch)savedTr.GetObject(modelRecord.Cast<ObjectId>().Single(), OpenMode.ForRead);
+            var exploded = new DBObjectCollection();
+            try
+            {
+                savedHatch.Explode(exploded);
+                var lines = exploded.Cast<DBObject>().OfType<Line>().ToArray();
+                Check(lines.Length == exploded.Count && lines.Length > 0, pattern + ": expected hatch lines");
+                string path = Path.Combine(folder, "pattern-" + pattern + ".svg");
+                BlockSvgWriter.Write(saved, savedTr, modelRecord.ObjectId, path);
+                var svg = XDocument.Load(path);
+                var paths = svg.Root!.Elements(ns + "path").ToArray();
+                Check(paths.Length == lines.Length + 1, pattern + ": incorrect line count");
+                Check((string?)paths[0].Attribute("fill") == "none", pattern + ": boundary should not be filled");
+                Check(paths.Skip(1).All(p => (string?)p.Attribute("stroke") == "rgb(19,76,0)"), pattern + ": wrong stroke color");
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string Num(double value) => value.ToString("G17", System.Globalization.CultureInfo.InvariantCulture);
+                    string expected = $"M {Num(lines[i].StartPoint.X)} {Num(-lines[i].StartPoint.Y)} L {Num(lines[i].EndPoint.X)} {Num(-lines[i].EndPoint.Y)}";
+                    Check((string?)paths[i + 1].Attribute("d") == expected, pattern + ": segment geometry changed");
+                    double mx = (lines[i].StartPoint.X + lines[i].EndPoint.X) / 2;
+                    double my = (lines[i].StartPoint.Y + lines[i].EndPoint.Y) / 2;
+                    Check(!(mx > 4 + 1e-8 && mx < 6 - 1e-8 && my > 4 + 1e-8 && my < 6 - 1e-8),
+                        pattern + ": hatch line inside hole");
+                }
+                savedTable.UpgradeOpen();
+                var outer = new BlockTableRecord { Name = "NestedPattern" };
+                ObjectId outerId = savedTable.Add(outer);
+                savedTr.AddNewlyCreatedDBObject(outer, true);
+                var nested = new BlockReference(new Point3d(3, 5, 0), modelRecord.ObjectId)
+                {
+                    Rotation = Math.PI / 3,
+                    ScaleFactors = new Scale3d(2)
+                };
+                outer.AppendEntity(nested);
+                savedTr.AddNewlyCreatedDBObject(nested, true);
+                string nestedPath = Path.Combine(folder, "pattern-nested-" + pattern + ".svg");
+                BlockSvgWriter.Write(saved, savedTr, outerId, nestedPath);
+                var nestedPaths = XDocument.Load(nestedPath).Root!.Elements(ns + "path").Skip(1).ToArray();
+                Check(nestedPaths.Length == lines.Length, pattern + ": nested segment count changed");
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Point3d a = lines[i].StartPoint.TransformBy(nested.BlockTransform);
+                    Point3d b = lines[i].EndPoint.TransformBy(nested.BlockTransform);
+                    string Num(double value) => value.ToString("G17", System.Globalization.CultureInfo.InvariantCulture);
+                    string expected = $"M {Num(a.X)} {Num(-a.Y)} L {Num(b.X)} {Num(-b.Y)}";
+                    Check((string?)nestedPaths[i].Attribute("d") == expected, pattern + ": nested transform changed");
+                }
+            }
+            finally
+            {
+                foreach (DBObject item in exploded) item.Dispose();
+                exploded.Dispose();
+            }
+            savedTr.Commit();
+        }
     }
 
     private static void Check(bool value, string message)

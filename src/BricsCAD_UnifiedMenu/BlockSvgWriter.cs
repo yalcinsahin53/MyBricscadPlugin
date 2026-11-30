@@ -109,8 +109,19 @@ internal static class BlockSvgWriter
                 else if (entity is Hatch hatch)
                 {
                     var loops = ReadHatch(hatch, transform);
-                    hatches.Add(strokes.Count, new HatchFill(loops, rgb));
-                    strokes.Add(new Stroke(new List<Point3d>(), rgb));
+                    if (hatch.IsGradient)
+                        throw new InvalidOperationException("Gradyanlı hatch henüz desteklenmiyor.");
+                    if (string.Equals(hatch.PatternName, "SOLID", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hatches.Add(strokes.Count, new HatchFill(loops, rgb));
+                        strokes.Add(new Stroke(new List<Point3d>(), rgb));
+                    }
+                    else
+                    {
+                        hatches.Add(strokes.Count, new HatchFill(loops, "none"));
+                        strokes.Add(new Stroke(new List<Point3d>(), "none"));
+                        CollectPattern(hatch, transform, rgb, strokes);
+                    }
                 }
                 else if (entity is Solid solid)
                 {
@@ -139,8 +150,6 @@ internal static class BlockSvgWriter
 
     private static List<List<Point3d>> ReadHatch(Hatch hatch, Matrix3d transform)
     {
-        if (hatch.IsGradient || !string.Equals(hatch.PatternName, "SOLID", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Yalnız SOLID hatch destekleniyor; desenli veya gradyanlı hatch desteklenmiyor.");
         if (!hatch.Normal.IsEqualTo(Vector3d.ZAxis))
             throw new InvalidOperationException("XY düzlemine paralel olmayan hatch desteklenmiyor.");
         var loops = new List<List<Point3d>>();
@@ -196,6 +205,40 @@ internal static class BlockSvgWriter
             HatchStyle.Ignore => depths[i] == 0,
             _ => throw new InvalidOperationException("Desteklenmeyen hatch stili.")
         }).ToList();
+    }
+
+    private static void CollectPattern(Hatch hatch, Matrix3d transform, string color, List<Stroke> strokes)
+    {
+        const int maxSegments = 100000;
+        int count = hatch.NumberOfHatchLines;
+        if (count <= 0)
+            throw new InvalidOperationException("Hatch desen çizgileri hesaplanamadı veya boş.");
+        if (count > maxSegments)
+            throw new InvalidOperationException($"Hatch deseni çok yoğun ({count} çizgi; sınır {maxSegments}).");
+        var entities = new DBObjectCollection();
+        try
+        {
+            hatch.Explode(entities);
+            if (entities.Count == 0 || entities.Count > maxSegments)
+                throw new InvalidOperationException("Hatch desen geometrisi boş veya güvenli sınırı aşıyor.");
+            foreach (DBObject item in entities)
+            {
+                if (item is Line line)
+                    strokes.Add(new Stroke(new List<Point3d>
+                    {
+                        line.StartPoint.TransformBy(transform), line.EndPoint.TransformBy(transform)
+                    }, color));
+                else if (item is DBPoint point)
+                    strokes.Add(new Stroke(new List<Point3d> { point.Position.TransformBy(transform) }, color));
+                else
+                    throw new InvalidOperationException($"Desteklenmeyen hatch desen nesnesi: {item.GetType().Name}.");
+            }
+        }
+        finally
+        {
+            foreach (DBObject item in entities) item.Dispose();
+            entities.Dispose();
+        }
     }
 
     private static bool Contains(List<Point3d> polygon, Point3d point)

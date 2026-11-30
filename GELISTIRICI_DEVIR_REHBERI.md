@@ -4,7 +4,19 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.28
+**Yerel ürün sürümü:** 1.6.31 (test sürümü)
+
+**Devam eden çalışma:** Merkezli, iki uç renkli LINEAR, CYLINDER ve
+INVCYLINDER hatch için vektörel SVG desteği ve çizim sırası yerel kaynakta
+geliştirilmektedir. Tek renk modunda da kayıtlı iki uç renk kullanılır.
+Merkezli INVSPHERICAL, yalnız adasız, 2:1–3,5:1 yatay dikdörtgen sınırda
+ve 0°/90° açılarda yaklaşık radial SVG olarak aktarılır. Cupe için
+gerçek BricsCAD ve QGIS görüntüleriyle karşılaştırıldı; yaklaşım birebir değildir.
+Merkez dışı LINEAR gradyanlar yalnız eksene paralel dikdörtgen sınırda, 0°
+ve 90° açılarda ve 0–1 kaydırma aralığında desteklenir. Diğer gradyan
+türleri, diğer merkez dışı seçenekler ve farklı duraklı gradyanlar henüz desteklenmez.
+Bu çalışma için GitHub Actions test paketi kullanılır; son GitHub Release
+sürümü 1.6.28'dir.
 
 **Temel kaynak commit'i:** `21ac88062c7f042d2993bebb9ceb738d8607d6eb`;
 blok işlemleri ve bu rehber hazırlanma tarihinde bu temel commit'ten sonra eklenmiştir.

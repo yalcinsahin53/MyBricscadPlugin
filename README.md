@@ -89,8 +89,21 @@ weights, entity dash patterns, transparency and PDMODE point symbols are not pre
 Patterned hatches are expanded using BricsCAD's calculated, clipped line segments
 and background solid geometry with its own color;
 the exporter rejects empty, unsupported or over-100,000-segment patterns. Hatch
-line widths are standardized with other SVG strokes. 3D geometry, text, attributes, gradient
-hatches, external references, and width-bearing polylines
+line widths are standardized with other SVG strokes. Centered LINEAR, CYLINDER
+and INVCYLINDER gradient hatches with two endpoint stops are exported as SVG
+gradients editable in an SVG editor (not exposed as QGIS `param(...)` controls),
+including holes and nested block transformations. Cylindrical gradients
+approximate BricsCAD's appearance. Draw order is respected, so
+a separately drawn pattern can appear above a gradient; an opaque patterned
+background will still cover anything below it. LINEAR gradients shifted by 0 to
+1 are additionally supported at 0° and 90° for axis-aligned rectangular outer
+boundaries. Centered INVSPHERICAL is approximated by a radial SVG gradient
+only for a single axis-aligned horizontal rectangular boundary of aspect ratio
+2:1 through 3.5:1 and angles 0° or 90°; this includes Cupe.
+Other gradient types, INVSPHERICAL with holes or other shapes and angles,
+shifted gradients with other shapes, angles or types, and gradients without
+two endpoint stops are not yet supported.
+3D geometry, text, attributes, external references, and width-bearing polylines
 are not supported: affected SVGs are skipped and reported, not partially
 written. Other unsupported entity types are likewise reported.
 

@@ -71,6 +71,22 @@ public sealed class BlockSvgTests
             message += "\nPASS: solid hatch Normal, Outer and Ignore nested boundary output.";
             TestPatterns(folder);
             message += "\nPASS: ANSI31, ANSI32, ANSI33, ANSI34 and ANSI37 pattern geometry survives DWG roundtrip.";
+            TestLinearGradient(folder);
+            message += "\nPASS: linear, shifted linear and cylindrical gradients, holes, transforms, draw order and unsupported cases.";
+            TestInverseSpherical(folder);
+            message += "\nPASS: restricted INVSPHERICAL gradients, nested transform and unsupported cases.";
+            string? gradientSample = Environment.GetEnvironmentVariable("BLOCK_SVG_GRADIENT_SAMPLE");
+            if (!string.IsNullOrWhiteSpace(gradientSample))
+            {
+                using var source = new Database(false, true);
+                source.ReadDwgFile(gradientSample, FileOpenMode.OpenForReadAndAllShare, false, "");
+                using var tr = source.TransactionManager.StartTransaction();
+                var table = (BlockTable)tr.GetObject(source.BlockTableId, OpenMode.ForRead);
+                Check(table.Has("Cupe"), "Cupe block missing");
+                BlockSvgWriter.Write(source, tr, table["Cupe"], Path.Combine(folder, "gradient-Cupe.svg"));
+                tr.Commit();
+                message += "\nPASS: actual Cupe gradient exported to SVG.";
+            }
             string? backgroundSample = Environment.GetEnvironmentVariable("BLOCK_SVG_BACKGROUND_SAMPLE");
             if (!string.IsNullOrWhiteSpace(backgroundSample))
             {
@@ -266,6 +282,293 @@ public sealed class BlockSvgTests
             }
             savedTr.Commit();
         }
+    }
+
+    private static void TestLinearGradient(string folder)
+    {
+        using var db = new Database(true, true);
+        using var tr = db.TransactionManager.StartTransaction();
+        var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+        var record = new BlockTableRecord { Name = "LinearGradient" };
+        ObjectId id = table.Add(record);
+        tr.AddNewlyCreatedDBObject(record, true);
+        var pattern = new Hatch { Color = Teigha.Colors.Color.FromRgb(19, 76, 0) };
+        record.AppendEntity(pattern);
+        tr.AddNewlyCreatedDBObject(pattern, true);
+        pattern.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31");
+        pattern.PatternScale = 20;
+        pattern.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31");
+        pattern.AppendLoop(HatchLoopTypes.External,
+            new Point2dCollection { new(0, 0), new(100, 0), new(100, 100), new(0, 100) },
+            new DoubleCollection { 0, 0, 0, 0 });
+        pattern.EvaluateHatch(true);
+        var gradient = new Hatch { HatchObjectType = HatchObjectType.GradientObject };
+        record.AppendEntity(gradient);
+        tr.AddNewlyCreatedDBObject(gradient, true);
+        gradient.SetGradient(GradientPatternType.PreDefinedGradient, "LINEAR");
+        gradient.SetGradientColors(new[] {
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 255), 1)
+        });
+        gradient.GradientOneColorMode = false;
+        gradient.AppendLoop(HatchLoopTypes.External,
+            new Point2dCollection { new(0, 0), new(100, 0), new(100, 100), new(0, 100) },
+            new DoubleCollection { 0, 0, 0, 0 });
+        gradient.AppendLoop(HatchLoopTypes.Default,
+            new Point2dCollection { new(40, 40), new(60, 40), new(60, 60), new(40, 60) },
+            new DoubleCollection { 0, 0, 0, 0 });
+        gradient.EvaluateHatch(true);
+        var order = (DrawOrderTable)tr.GetObject(record.DrawOrderTableId, OpenMode.ForWrite);
+        order.MoveToBottom(new ObjectIdCollection { gradient.ObjectId });
+        XNamespace ns = "http://www.w3.org/2000/svg";
+        string path = Path.Combine(folder, "gradient-linear.svg");
+        BlockSvgWriter.Write(db, tr, id, path);
+        var doc = XDocument.Load(path);
+        var definition = doc.Root!.Element(ns + "defs")!.Element(ns + "linearGradient")!;
+        var stops = definition.Elements(ns + "stop").ToArray();
+        Check(stops.Length == 129, "Gradient stops missing");
+        Check((string?)stops[0].Attribute("stop-color") == "rgb(255,255,0)" &&
+              (string?)stops[^1].Attribute("stop-color") == "rgb(255,255,255)", "Gradient colors changed");
+        var paths = doc.Root.Elements(ns + "path").ToArray();
+        Check(((string?)paths[0].Attribute("fill"))!.StartsWith("url(#gradient"), "Gradient draw order not preserved");
+        Check(((string?)paths[0].Attribute("d"))!.Count(c => c == 'M') == 2, "Gradient hole missing");
+        Check(paths.Skip(1).Any(p => (string?)p.Attribute("stroke") == "rgb(19,76,0)"), "Pattern missing over gradient");
+        var outer = new BlockTableRecord { Name = "NestedGradient" };
+        ObjectId outerId = table.Add(outer);
+        tr.AddNewlyCreatedDBObject(outer, true);
+        var nested = new BlockReference(new Point3d(20, 10, 0), id) { Rotation = Math.PI / 2, ScaleFactors = new Scale3d(2) };
+        outer.AppendEntity(nested);
+        tr.AddNewlyCreatedDBObject(nested, true);
+        string nestedPath = Path.Combine(folder, "gradient-nested.svg");
+        BlockSvgWriter.Write(db, tr, outerId, nestedPath);
+        var nestedGradient = XDocument.Load(nestedPath).Root!.Element(ns + "defs")!.Element(ns + "linearGradient")!;
+        Check((string?)nestedGradient.Attribute("gradientTransform") != (string?)definition.Attribute("gradientTransform"),
+            "Nested gradient transform missing");
+        gradient.GradientAngle = Math.PI / 4;
+        string angledPath = Path.Combine(folder, "gradient-angle45.svg");
+        BlockSvgWriter.Write(db, tr, id, angledPath);
+        gradient.GradientShift = 1;
+        bool rejected = false;
+        try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-shift-unsupported.svg")); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, "Unverified gradient shift must be rejected");
+        foreach (double angle in new[] { 0.0, Math.PI / 2 })
+        {
+            gradient.GradientAngle = angle;
+            foreach (float shift in new[] { 0.5f, 1f })
+            {
+                gradient.GradientShift = shift;
+                string angleName = angle == 0 ? "0" : "90";
+                string shiftName = shift == 1 ? "1" : "05";
+                string shiftedPath = Path.Combine(folder, "gradient-shift-" + angleName + "-" + shiftName + ".svg");
+                BlockSvgWriter.Write(db, tr, id, shiftedPath);
+                var shifted = XDocument.Load(shiftedPath).Root!.Element(ns + "defs")!.Element(ns + "linearGradient")!;
+                var shiftedStops = shifted.Elements(ns + "stop").ToArray();
+                var expected = gradient.EvaluateGradientColorAt(shift / 4).ColorValue;
+                Check((string?)shiftedStops[0].Attribute("stop-color") == $"rgb({expected.R},{expected.G},{expected.B})",
+                    "Shifted gradient start color changed");
+                Check((string?)shiftedStops[^1].Attribute("stop-color") == "rgb(255,255,255)",
+                    "Shifted gradient end color changed");
+            }
+        }
+        gradient.GradientShift = 0;
+        gradient.GradientAngle = 0;
+        gradient.SetGradientColors(new[] {
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+            new GradientColor(Teigha.Colors.Color.FromRgb(0, 0, 255), 1)
+        });
+        gradient.GradientOneColorMode = true;
+        string singlePath = Path.Combine(folder, "gradient-single.svg");
+        BlockSvgWriter.Write(db, tr, id, singlePath);
+        gradient.GradientOneColorMode = false;
+        gradient.SetGradientColors(new[] {
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 255), 1)
+        });
+        gradient.GradientAngle = 0;
+        foreach (string type in new[] { "CYLINDER", "INVCYLINDER" })
+        {
+            gradient.SetGradient(GradientPatternType.PreDefinedGradient, type);
+            string cylinderPath = Path.Combine(folder, "gradient-" + type + ".svg");
+            BlockSvgWriter.Write(db, tr, id, cylinderPath);
+            var cylinder = XDocument.Load(cylinderPath).Root!.Element(ns + "defs")!.Element(ns + "linearGradient")!;
+            var colors = cylinder.Elements(ns + "stop").ToArray();
+            Check((string?)colors[64].Attribute("stop-color") ==
+                (type == "CYLINDER" ? "rgb(255,255,255)" : "rgb(255,255,0)"), type + ": incorrect center color");
+            gradient.GradientAngle = Math.PI / 4;
+            BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-" + type + "-angle45.svg"));
+            gradient.GradientAngle = 0;
+        }
+        gradient.SetGradient(GradientPatternType.PreDefinedGradient, "INVSPHERICAL");
+        rejected = false;
+        try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-spherical-unsupported.svg")); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, "Unverified inverse-spherical boundary must be rejected");
+        var wide = new BlockTableRecord { Name = "WideGradients" };
+        ObjectId wideId = table.Add(wide);
+        tr.AddNewlyCreatedDBObject(wide, true);
+        var wideHatch = new Hatch { HatchObjectType = HatchObjectType.GradientObject, GradientOneColorMode = false };
+        wide.AppendEntity(wideHatch);
+        tr.AddNewlyCreatedDBObject(wideHatch, true);
+        wideHatch.SetGradient(GradientPatternType.PreDefinedGradient, "LINEAR");
+        wideHatch.SetGradientColors(new[] {
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 255), 1)
+        });
+        wideHatch.AppendLoop(HatchLoopTypes.External,
+            new Point2dCollection { new(0, 0), new(200, 0), new(200, 100), new(0, 100) },
+            new DoubleCollection { 0, 0, 0, 0 });
+        wideHatch.EvaluateHatch(true);
+        foreach (string type in new[] { "LINEAR", "CYLINDER", "INVCYLINDER" })
+        {
+            wideHatch.SetGradient(GradientPatternType.PreDefinedGradient, type);
+            foreach (double angle in new[] { 0.0, Math.PI / 4 })
+            {
+                wideHatch.GradientAngle = angle;
+                string angleName = angle == 0 ? "0" : "45";
+                BlockSvgWriter.Write(db, tr, wideId, Path.Combine(folder, "gradient-wide-" + type + "-" + angleName + ".svg"));
+            }
+        }
+        wideHatch.SetGradient(GradientPatternType.PreDefinedGradient, "LINEAR");
+        wideHatch.GradientAngle = 0;
+        wideHatch.GradientShift = 1;
+        BlockSvgWriter.Write(db, tr, wideId, Path.Combine(folder, "gradient-wide-shift.svg"));
+        var triangle = new BlockTableRecord { Name = "ShiftedTriangle" };
+        ObjectId triangleId = table.Add(triangle);
+        tr.AddNewlyCreatedDBObject(triangle, true);
+        var triangleHatch = new Hatch { HatchObjectType = HatchObjectType.GradientObject, GradientOneColorMode = false };
+        triangle.AppendEntity(triangleHatch);
+        tr.AddNewlyCreatedDBObject(triangleHatch, true);
+        triangleHatch.SetGradient(GradientPatternType.PreDefinedGradient, "LINEAR");
+        triangleHatch.SetGradientColors(new[] {
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+            new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 255), 1)
+        });
+        triangleHatch.GradientShift = 1;
+        triangleHatch.AppendLoop(HatchLoopTypes.External,
+            new Point2dCollection { new(0, 0), new(100, 0), new(50, 100) },
+            new DoubleCollection { 0, 0, 0 });
+        triangleHatch.EvaluateHatch(true);
+        rejected = false;
+        try { BlockSvgWriter.Write(db, tr, triangleId, Path.Combine(folder, "gradient-shift-triangle-unsupported.svg")); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, "Unverified shifted gradient boundary must be rejected");
+        tr.Commit();
+    }
+
+    private static void TestInverseSpherical(string folder)
+    {
+        using var db = new Database(true, true);
+        using var tr = db.TransactionManager.StartTransaction();
+        var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+        XNamespace ns = "http://www.w3.org/2000/svg";
+        foreach (int width in new[] { 200, 250, 300, 350 })
+        {
+            var record = new BlockTableRecord { Name = "InverseSpherical" + width };
+            ObjectId id = table.Add(record);
+            tr.AddNewlyCreatedDBObject(record, true);
+            var hatch = new Hatch { HatchObjectType = HatchObjectType.GradientObject };
+            record.AppendEntity(hatch);
+            tr.AddNewlyCreatedDBObject(hatch, true);
+            hatch.SetGradient(GradientPatternType.PreDefinedGradient, "INVSPHERICAL");
+            hatch.SetGradientColors(new[] {
+                new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+                new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 255), 1)
+            });
+            hatch.GradientOneColorMode = false;
+            hatch.AppendLoop(HatchLoopTypes.External,
+                new Point2dCollection { new(0, 0), new(width, 0), new(width, 100), new(0, 100) },
+                new DoubleCollection { 0, 0, 0, 0 });
+            hatch.EvaluateHatch(true);
+            foreach (double angle in new[] { 0.0, Math.PI / 2 })
+            {
+                hatch.GradientAngle = angle;
+                string path = Path.Combine(folder, $"gradient-invspherical-{width}-{(angle == 0 ? 0 : 90)}.svg");
+                BlockSvgWriter.Write(db, tr, id, path);
+                var radial = XDocument.Load(path).Root!.Element(ns + "defs")!.Element(ns + "radialGradient")!;
+                Check((string?)radial.Attribute("r") == (width / 2).ToString(), "Unexpected radial gradient radius");
+                var colors = radial.Elements(ns + "stop").ToArray();
+                Check((string?)colors[0].Attribute("stop-color") == "rgb(255,255,0)" &&
+                      (string?)colors[^1].Attribute("stop-color") == "rgb(255,255,255)", "Radial gradient colors changed");
+            }
+            hatch.GradientAngle = Math.PI / 4;
+            bool rejected = false;
+            try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-angle-unsupported.svg")); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "Unverified radial angle must be rejected");
+            hatch.GradientAngle = 0;
+            hatch.GradientShift = 1;
+            rejected = false;
+            try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-shift-unsupported.svg")); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "Shifted radial gradient must be rejected");
+            hatch.GradientShift = 0;
+            if (width == 300)
+            {
+                hatch.AppendLoop(HatchLoopTypes.Default,
+                    new Point2dCollection { new(100, 25), new(200, 25), new(200, 75), new(100, 75) },
+                    new DoubleCollection { 0, 0, 0, 0 });
+                hatch.EvaluateHatch(true);
+                rejected = false;
+                try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-hole-unsupported.svg")); }
+                catch (InvalidOperationException) { rejected = true; }
+                Check(rejected, "Unverified radial holes must be rejected");
+                hatch.RemoveLoopAt(1);
+                hatch.EvaluateHatch(true);
+                hatch.SetGradientColors(new[] {
+                    new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+                    new GradientColor(Teigha.Colors.Color.FromRgb(0, 0, 255), 1)
+                });
+                BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-invspherical-contrast.svg"));
+                var outer = new BlockTableRecord { Name = "NestedInverseSpherical" };
+                ObjectId outerId = table.Add(outer);
+                tr.AddNewlyCreatedDBObject(outer, true);
+                var reference = new BlockReference(new Point3d(20, 10, 0), id)
+                {
+                    Rotation = Math.PI / 2,
+                    ScaleFactors = new Scale3d(2)
+                };
+                outer.AppendEntity(reference);
+                tr.AddNewlyCreatedDBObject(reference, true);
+                string nestedPath = Path.Combine(folder, "gradient-invspherical-nested.svg");
+                BlockSvgWriter.Write(db, tr, outerId, nestedPath);
+                var nested = XDocument.Load(nestedPath).Root!.Element(ns + "defs")!.Element(ns + "radialGradient")!;
+                string matrix = (string)nested.Attribute("gradientTransform")!;
+                Check(matrix.StartsWith("matrix(") && matrix.EndsWith(")"), "Nested radial gradient matrix missing");
+                double[] actual = matrix.Substring(7, matrix.Length - 8).Split(' ')
+                    .Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                double[] expected = { 0, -2, -2, 0, 20, -10 };
+                Check(actual.Length == expected.Length && actual.Zip(expected, (a, b) => Math.Abs(a - b) < 1e-10).All(x => x),
+                    "Nested radial gradient transform changed");
+            }
+        }
+        foreach (var example in new[] {
+            (Name: "Narrow", Points: new Point2dCollection { new(0, 0), new(150, 0), new(150, 100), new(0, 100) }),
+            (Name: "Wide", Points: new Point2dCollection { new(0, 0), new(400, 0), new(400, 100), new(0, 100) }),
+            (Name: "Triangle", Points: new Point2dCollection { new(0, 0), new(300, 0), new(150, 100) })
+        })
+        {
+            var record = new BlockTableRecord { Name = "InverseSpherical" + example.Name };
+            ObjectId id = table.Add(record);
+            tr.AddNewlyCreatedDBObject(record, true);
+            var hatch = new Hatch { HatchObjectType = HatchObjectType.GradientObject };
+            record.AppendEntity(hatch);
+            tr.AddNewlyCreatedDBObject(hatch, true);
+            hatch.SetGradient(GradientPatternType.PreDefinedGradient, "INVSPHERICAL");
+            hatch.SetGradientColors(new[] {
+                new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 0), 0),
+                new GradientColor(Teigha.Colors.Color.FromRgb(255, 255, 255), 1)
+            });
+            var bulges = new DoubleCollection();
+            foreach (Point2d point in example.Points) bulges.Add(0);
+            hatch.AppendLoop(HatchLoopTypes.External, example.Points, bulges);
+            hatch.EvaluateHatch(true);
+            bool rejected = false;
+            try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-" + example.Name + "-unsupported.svg")); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "Unverified radial boundary must be rejected: " + example.Name);
+        }
+        tr.Commit();
     }
 
     private static void TestPatternBackground(string input, string folder)

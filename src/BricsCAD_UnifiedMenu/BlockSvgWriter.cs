@@ -8,7 +8,9 @@ namespace BricsCadUnifiedMenu;
 internal static class BlockSvgWriter
 {
     private sealed record Stroke(List<Point3d> Points, string Color, bool Filled = false);
-    private sealed record HatchFill(List<List<Point3d>> Loops, string Color);
+    private sealed record GradientFill(Point3d Start, Point3d End, Point3d Origin, Point3d XAxis, Point3d YAxis,
+        List<string> Colors, bool Radial = false, double Radius = 0);
+    private sealed record HatchFill(List<List<Point3d>> Loops, string Color, GradientFill? Gradient = null);
 
     public static void Write(Database database, Transaction transaction, ObjectId recordId, string path)
     {
@@ -41,6 +43,44 @@ internal static class BlockSvgWriter
         writer.WriteAttributeString("width", Num(viewWidth));
         writer.WriteAttributeString("height", Num(viewHeight));
         writer.WriteAttributeString("data-dwg-units", database.Insunits.ToString());
+        if (hatches.Values.Any(h => h.Gradient != null))
+        {
+            writer.WriteStartElement("defs", ns);
+            foreach (var entry in hatches.Where(h => h.Value.Gradient != null))
+            {
+                var gradient = entry.Value.Gradient!;
+                writer.WriteStartElement(gradient.Radial ? "radialGradient" : "linearGradient", ns);
+                writer.WriteAttributeString("id", "gradient" + entry.Key);
+                writer.WriteAttributeString("gradientUnits", "userSpaceOnUse");
+                if (gradient.Radial)
+                {
+                    writer.WriteAttributeString("cx", Num(gradient.Start.X));
+                    writer.WriteAttributeString("cy", Num(gradient.Start.Y));
+                    writer.WriteAttributeString("r", Num(gradient.Radius));
+                }
+                else
+                {
+                    writer.WriteAttributeString("x1", Num(gradient.Start.X));
+                    writer.WriteAttributeString("y1", Num(gradient.Start.Y));
+                    writer.WriteAttributeString("x2", Num(gradient.End.X));
+                    writer.WriteAttributeString("y2", Num(gradient.End.Y));
+                }
+                var o = gradient.Origin;
+                var x = gradient.XAxis - o;
+                var y = gradient.YAxis - o;
+                writer.WriteAttributeString("gradientTransform",
+                    $"matrix({Num(x.X)} {Num(-x.Y)} {Num(y.X)} {Num(-y.Y)} {Num(o.X)} {Num(-o.Y)})");
+                for (int i = 0; i < gradient.Colors.Count; i++)
+                {
+                    writer.WriteStartElement("stop", ns);
+                    writer.WriteAttributeString("offset", Num((double)i / (gradient.Colors.Count - 1)));
+                    writer.WriteAttributeString("stop-color", gradient.Colors[i]);
+                    writer.WriteEndElement();
+                }
+                writer.WriteEndElement();
+            }
+            writer.WriteEndElement();
+        }
         for (int index = 0; index < strokes.Count; index++)
         {
             var stroke = strokes[index];
@@ -49,7 +89,7 @@ internal static class BlockSvgWriter
                 writer.WriteStartElement("path", ns);
                 writer.WriteAttributeString("d", string.Join(" ", hatch.Loops.Select(loop =>
                     string.Join(" ", loop.Select((p, i) => $"{(i == 0 ? "M" : "L")} {Num(p.X)} {Num(-p.Y)}")) + " Z")));
-                writer.WriteAttributeString("fill", hatch.Color);
+                writer.WriteAttributeString("fill", hatch.Gradient == null ? hatch.Color : $"url(#gradient{index})");
                 writer.WriteAttributeString("fill-rule", "evenodd");
                 writer.WriteAttributeString("stroke", "none");
                 writer.WriteEndElement();
@@ -87,7 +127,8 @@ internal static class BlockSvgWriter
             var record = (BlockTableRecord)tr.GetObject(recordId, OpenMode.ForRead);
             if (record.IsFromExternalReference || record.IsFromOverlayReference)
                 throw new InvalidOperationException("Dış referans içeren blok desteklenmiyor.");
-            foreach (ObjectId id in record)
+            var drawOrder = (DrawOrderTable)tr.GetObject(record.DrawOrderTableId, OpenMode.ForRead);
+            foreach (ObjectId id in drawOrder.GetFullDrawOrder(0))
             {
                 if (tr.GetObject(id, OpenMode.ForRead) is not Entity entity || !entity.Visible) continue;
                 var layer = (LayerTableRecord)tr.GetObject(entity.LayerId, OpenMode.ForRead);
@@ -110,8 +151,12 @@ internal static class BlockSvgWriter
                 {
                     var loops = ReadHatch(hatch, transform);
                     if (hatch.IsGradient)
-                        throw new InvalidOperationException("Gradyanlı hatch henüz desteklenmiyor.");
-                    if (string.Equals(hatch.PatternName, "SOLID", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var gradient = ReadGradient(hatch, transform);
+                        hatches.Add(strokes.Count, new HatchFill(loops, rgb, gradient));
+                        strokes.Add(new Stroke(new List<Point3d>(), rgb));
+                    }
+                    else if (string.Equals(hatch.PatternName, "SOLID", StringComparison.OrdinalIgnoreCase))
                     {
                         hatches.Add(strokes.Count, new HatchFill(loops, rgb));
                         strokes.Add(new Stroke(new List<Point3d>(), rgb));
@@ -146,6 +191,93 @@ internal static class BlockSvgWriter
             }
         }
         finally { stack.Remove(recordId); }
+    }
+
+    private static GradientFill ReadGradient(Hatch hatch, Matrix3d transform)
+    {
+        string name = hatch.GradientName.ToUpperInvariant();
+        if (name != "LINEAR" && name != "CYLINDER" && name != "INVCYLINDER" && name != "INVSPHERICAL")
+            throw new InvalidOperationException($"Desteklenmeyen gradyan türü: {hatch.GradientName}.");
+        if (!double.IsFinite(hatch.GradientAngle) || !float.IsFinite(hatch.GradientShift))
+            throw new InvalidOperationException("Gradyan açısı veya kaydırma değeri geçersiz.");
+        double dx = Math.Cos(hatch.GradientAngle), dy = Math.Sin(hatch.GradientAngle);
+        float shift = hatch.GradientShift;
+        if (shift != 0 && (name != "LINEAR" || shift < 0 || shift > 1 ||
+            !(Math.Abs(dx - 1) < 1e-10 && Math.Abs(dy) < 1e-10 ||
+              Math.Abs(dy - 1) < 1e-10 && Math.Abs(dx) < 1e-10)))
+            throw new InvalidOperationException("Bu açı veya türde merkez dışı gradyan henüz desteklenmiyor.");
+        var stops = hatch.GetGradientColors();
+        if (stops.Length != 2 || stops[0].get_Value() != 0 || stops[1].get_Value() != 1)
+            throw new InvalidOperationException("İki uç rengi dışındaki gradyan durakları henüz desteklenmiyor.");
+        var localLoops = ReadHatch(hatch, Matrix3d.Identity);
+        if (shift != 0 || name == "INVSPHERICAL")
+        {
+            var outer = localLoops[0];
+            double left = outer.Min(p => p.X), right = outer.Max(p => p.X);
+            double bottom = outer.Min(p => p.Y), top = outer.Max(p => p.Y);
+            double tolerance = Math.Max(right - left, top - bottom) * 1e-7;
+            if (!IsRectangle(outer) || (name == "INVSPHERICAL" && hatch.NumberOfLoops != 1) ||
+                localLoops.Skip(1).SelectMany(loop => loop).Any(p =>
+                    p.X < left - tolerance || p.X > right + tolerance ||
+                    p.Y < bottom - tolerance || p.Y > top + tolerance))
+                throw new InvalidOperationException("Bu gradyanda dikdörtgen dışındaki sınır düzeni henüz desteklenmiyor.");
+        }
+        var points = localLoops.SelectMany(loop => loop).ToArray();
+        double minX = points.Min(p => p.X), maxX = points.Max(p => p.X);
+        double minY = points.Min(p => p.Y), maxY = points.Max(p => p.Y);
+        if (name == "INVSPHERICAL")
+        {
+            double ratio = (maxX - minX) / (maxY - minY);
+            if (!double.IsFinite(ratio) || ratio < 2 - 1e-8 || ratio > 3.5 + 1e-8 ||
+                !(Math.Abs(dx - 1) < 1e-10 && Math.Abs(dy) < 1e-10 ||
+                  Math.Abs(dy - 1) < 1e-10 && Math.Abs(dx) < 1e-10))
+                throw new InvalidOperationException("INVSPHERICAL yalnız 2:1–3,5:1 yatay dikdörtgenlerde ve eksen açılarında destekleniyor.");
+        }
+        double extent = (Math.Abs(dx) * (maxX - minX) + Math.Abs(dy) * (maxY - minY)) / 2;
+        if (!double.IsFinite(extent) || extent <= 1e-12)
+            throw new InvalidOperationException("Gradyan boyutları geçersiz.");
+        double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        var colors = new List<string>();
+        const int steps = 128;
+        for (int i = 0; i <= steps; i++)
+        {
+            double position = (double)i / steps;
+            double value = name == "LINEAR"
+                ? shift / 4.0 + position * (1 - shift / 4.0)
+                : name == "INVSPHERICAL" ? 1 - Math.Cos(Math.PI * position / 2)
+                : Math.Sin(Math.PI * position);
+            if (name == "INVCYLINDER") value = 1 - value;
+            var color = hatch.EvaluateGradientColorAt((float)value).ColorValue;
+            colors.Add($"rgb({color.R},{color.G},{color.B})");
+        }
+        return new GradientFill(
+            new Point3d(name == "INVSPHERICAL" ? cx : cx - dx * extent,
+                name == "INVSPHERICAL" ? cy : cy - dy * extent, hatch.Elevation),
+            new Point3d(cx + dx * extent, cy + dy * extent, hatch.Elevation),
+            new Point3d(0, 0, hatch.Elevation).TransformBy(transform),
+            new Point3d(1, 0, hatch.Elevation).TransformBy(transform),
+            new Point3d(0, 1, hatch.Elevation).TransformBy(transform), colors,
+            name == "INVSPHERICAL", (maxX - minX) / 2);
+    }
+
+    private static bool IsRectangle(List<Point3d> loop)
+    {
+        double minX = loop.Min(p => p.X), maxX = loop.Max(p => p.X);
+        double minY = loop.Min(p => p.Y), maxY = loop.Max(p => p.Y);
+        double width = maxX - minX, height = maxY - minY;
+        if (width <= 1e-12 || height <= 1e-12) return false;
+        double tolerance = Math.Max(width, height) * 1e-7;
+        if (loop.Any(p => Math.Abs(p.X - minX) > tolerance && Math.Abs(p.X - maxX) > tolerance &&
+                          Math.Abs(p.Y - minY) > tolerance && Math.Abs(p.Y - maxY) > tolerance))
+            return false;
+        double area = 0;
+        for (int i = 0; i < loop.Count; i++)
+        {
+            var a = loop[i];
+            var b = loop[(i + 1) % loop.Count];
+            area += (a.X - minX) * (b.Y - minY) - (b.X - minX) * (a.Y - minY);
+        }
+        return Math.Abs(Math.Abs(area) / 2 - width * height) <= width * height * 1e-6;
     }
 
     private static List<List<Point3d>> ReadHatch(Hatch hatch, Matrix3d transform)

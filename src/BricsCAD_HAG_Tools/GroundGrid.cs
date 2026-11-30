@@ -65,7 +65,8 @@ internal static class GroundGridBuilder
         string scanLasPath,
         LasHeaderInfo sourceHeader,
         IProgress<HagProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool excludeNoise = false)
     {
         if (!File.Exists(scanLasPath))
             throw new FileNotFoundException("Grid tarama LAS dosyası bulunamadı.", scanLasPath);
@@ -86,16 +87,23 @@ internal static class GroundGridBuilder
         long maxCellX = long.MinValue;
         long minCellY = long.MaxValue;
         long maxCellY = long.MinValue;
+        long allMinCellX = long.MaxValue, allMaxCellX = long.MinValue;
+        long allMinCellY = long.MaxValue, allMaxCellY = long.MinValue;
         int nextIndex = 0;
 
         progress?.Report(new HagProgress(4, "1×1 m bağımsız hücreler: LAS XYZ MinZ/MaxZ değerleri taranıyor..."));
 
-        LasRawReader.ScanXyz(
+        LasRawReader.ScanRecords(
             scanLasPath,
             scanHeader,
-            (point, _) =>
+            (buffer, offset, point, _) =>
             {
                 var key = Key(point.X, point.Y, options.CellSize);
+                allMinCellX = Math.Min(allMinCellX, key.X);
+                allMaxCellX = Math.Max(allMaxCellX, key.X);
+                allMinCellY = Math.Min(allMinCellY, key.Y);
+                allMaxCellY = Math.Max(allMaxCellY, key.Y);
+                if (excludeNoise && LasPointRecord.Classification(buffer, offset, scanHeader.PointFormat) == 7) return;
                 if (cells.TryGetValue(key, out var info))
                 {
                     if (point.Z < info.MinZ) info.MinZ = point.Z;
@@ -129,7 +137,8 @@ internal static class GroundGridBuilder
         if (cells.Count == 0)
             throw new InvalidOperationException("Grid hücresi oluşturulamadı.");
 
-        ValidateGridGeometry(sourceHeader, options.CellSize, cells.Count, minCellX, maxCellX, minCellY, maxCellY);
+        ValidateGridGeometry(sourceHeader, options.CellSize, cells.Count,
+            allMinCellX, allMaxCellX, allMinCellY, allMaxCellY, excludeNoise);
 
         // SearchDepth artık MinZ'den itibaren mutlak arama sınırı değildir.
         // Yalnızca her progressive tarama bloğunun yüksekliğidir. Performans için en az 1 m kullanılır;
@@ -188,11 +197,12 @@ internal static class GroundGridBuilder
             ));
 
             int passProgressStart = Math.Min(34, 18 + globalPass);
-            LasRawReader.ScanXyz(
+            LasRawReader.ScanRecords(
                 scanLasPath,
                 scanHeader,
-                (point, _) =>
+                (buffer, offset, point, _) =>
                 {
+                    if (excludeNoise && LasPointRecord.Classification(buffer, offset, scanHeader.PointFormat) == 7) return;
                     var key = Key(point.X, point.Y, options.CellSize);
                     var info = cells[key];
                     if (info.GroundResolved) return;
@@ -394,7 +404,8 @@ internal static class GroundGridBuilder
         long minCellX,
         long maxCellX,
         long minCellY,
-        long maxCellY)
+        long maxCellY,
+        bool excludeNoise)
     {
         long expectedMinX = checked((long)Math.Floor(sourceHeader.MinX / cellSize));
         long expectedMaxX = checked((long)Math.Floor(sourceHeader.MaxX / cellSize));
@@ -417,7 +428,7 @@ internal static class GroundGridBuilder
 
         double width = sourceHeader.MaxX - sourceHeader.MinX;
         double height = sourceHeader.MaxY - sourceHeader.MinY;
-        if ((width > cellSize * 2 || height > cellSize * 2) && cellCount <= 1)
+        if (!excludeNoise && (width > cellSize * 2 || height > cellSize * 2) && cellCount <= 1)
         {
             throw new InvalidOperationException(
                 $"Kaynak extent {width:0.###} × {height:0.###} m olmasına rağmen yalnız {cellCount} grid hücresi oluştu. " +

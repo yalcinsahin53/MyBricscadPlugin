@@ -68,7 +68,7 @@ internal sealed class Las12ClassifiedWriter : IClassifiedLasWriter
     public void WriteClassified(byte[] buffer, int offset, double hag, byte classCode, XyzPoint point)
     {
         if (_closed) throw new ObjectDisposedException(nameof(Las12ClassifiedWriter));
-        if (classCode is < 20 or > 31) throw new ArgumentOutOfRangeException(nameof(classCode));
+        if (classCode != 7 && (classCode < 20 || classCode > 31)) throw new ArgumentOutOfRangeException(nameof(classCode));
 
         Span<byte> record = stackalloc byte[OutputRecordLength];
         record.Clear();

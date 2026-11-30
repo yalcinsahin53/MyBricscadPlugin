@@ -48,7 +48,8 @@ internal static class GroundRefiner
         LasHeaderInfo sourceHeader,
         GroundGridResult grid,
         IProgress<HagProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool excludeNoise = false)
     {
         var reviews = new Dictionary<CellKey, ReviewCell>();
         int stableBins = Math.Max(1, (int)Math.Ceiling(options.StableWindow / options.HistogramBin));
@@ -93,12 +94,13 @@ internal static class GroundRefiner
             if (scanHeader.PointCount != sourceHeader.PointCount)
                 throw new InvalidOperationException("Ground refinement taramasında kaynak nokta sayısı değişti.");
 
-            LasRawReader.ScanXyz(
+            LasRawReader.ScanRecords(
                 scanLasPath,
                 scanHeader,
-                (point, _) =>
+                (buffer, offset, point, _) =>
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (excludeNoise && LasPointRecord.Classification(buffer, offset, scanHeader.PointFormat) == 7) return;
                     var key = GroundGridBuilder.Key(point.X, point.Y, options.CellSize);
                     if (!reviews.TryGetValue(key, out var review)) return;
 

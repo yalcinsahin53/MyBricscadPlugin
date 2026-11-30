@@ -70,7 +70,7 @@ internal static class VlrBuilder
 
         w.Write((ushort)0);                    // reserved
         w.Write((byte)10);                     // dataType = 10 (double, 8 byte)
-        w.Write((byte)0);                      // options (0 = yok)
+        w.Write((byte)1);                      // no-data value is present
 
         byte[] name = new byte[32];
         var nb = Encoding.ASCII.GetBytes(HagExtraName);
@@ -80,7 +80,7 @@ internal static class VlrBuilder
         w.Write((uint)0);                      // unused (4)
 
         // noData, min, max (her biri double = 8 byte)
-        w.Write(0.0); w.Write(0.0); w.Write(0.0);  // noData (double)
+        w.Write(double.NaN); w.Write(0.0); w.Write(0.0);  // noData (double)
         w.Write(0.0); w.Write(0.0); w.Write(0.0);  // min (double)
         w.Write(0.0); w.Write(0.0); w.Write(0.0);  // max (double)
 

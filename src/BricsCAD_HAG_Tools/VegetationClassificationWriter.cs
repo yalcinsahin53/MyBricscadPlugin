@@ -18,7 +18,6 @@ internal static class VegetationClassificationWriter
         double lowMaximum,
         bool classifyHigh,
         double highMinimum,
-        bool preserveNoiseClass,
         bool preserveExistingNonVegetationClasses,
         IProgress<HagProgress>? progress,
         CancellationToken cancellationToken)
@@ -111,7 +110,7 @@ internal static class VegetationClassificationWriter
             {
                 int baseOffset = record * baseRecordLength;
                 byte existingClass = LasPointRecord.Classification(baseBlock, baseOffset, baseHeader.PointFormat);
-                if (existingClass == 6 || (preserveNoiseClass && existingClass == 7))
+                if (existingClass is 6 or 7)
                     continue;
                 if (preserveExistingNonVegetationClasses && existingClass is not (0 or 1 or 3 or 4 or 5))
                     continue;

@@ -247,7 +247,7 @@ internal sealed class ClassificationForm : Form
         {
             AutoSize = true,
             MaximumSize = new Size(560, 0),
-            Text = "Noise noktaları LAS class 7 (Low Point/Noise) olur. İki yöntem birlikte seçilirse class 7, o noktanın HAG band kodunun yerine geçer; HAG değeri korunur. Noise-only, kaynak LAS biçimini korur.",
+            Text = "Noise noktaları LAS class 7 olur. Noise önce çalışır; mevcut ve yeni class 7 noktaları zemin, HAG, Build ve bitki hesaplarına katılmaz. Noise noktalarının HAG değeri hesaplanmaz. Yalnız Noise seçilirse kaynak LAS biçimi korunur.",
             ForeColor = System.Drawing.Color.DimGray,
             Padding = new Padding(0, 8, 0, 8)
         };
@@ -448,6 +448,9 @@ internal sealed class ClassificationForm : Form
             (double)_buildingPlanarity.Value,
             (double)_buildingClusterTolerance.Value,
             (int)_buildingMinimumClusterPoints.Value);
+        double lowVegetationMinimum = (double)_lowVegetationMinimum.Value;
+        double lowVegetationMaximum = (double)_lowVegetationMaximum.Value;
+        double highVegetationMinimum = (double)_highVegetationMinimum.Value;
         var hagStageBoundaries = runHag ? boundaries : new List<double> { 0.30, 1.00, 2.00 };
 
         string sourceDir = Path.GetDirectoryName(Path.GetFullPath(_source.Text)) ?? Environment.CurrentDirectory;
@@ -460,7 +463,7 @@ internal sealed class ClassificationForm : Form
             ? exportFormat == ClassificationExportFormat.Las12Legacy ? "_CLASSIFIED_LAS12_PF3" : "_CLASSIFIED"
             : "_" + string.Join("_", selectedMethods) + "_CLASSIFIED";
         string outputFile = Path.Combine(sourceDir, baseName + outputSuffix + ".las");
-        bool temporaryHagStage = buildHagStage && (runNoise || runBuilding || runVegetation);
+        bool temporaryHagStage = buildHagStage && (runBuilding || runVegetation);
         string hagStageFile = temporaryHagStage
             ? Path.Combine(sourceDir, baseName + "_HAG_STAGE_" + Guid.NewGuid().ToString("N") + ".las")
             : outputFile;
@@ -468,7 +471,7 @@ internal sealed class ClassificationForm : Form
         string? noiseStageFile = null;
         string? buildingStageFile = null;
         var temporaryFiles = new List<string>();
-        if (runNoise && (runBuilding || runVegetation))
+        if (runNoise && buildHagStage)
         {
             noiseStageFile = Path.Combine(sourceDir, baseName + "_NOISE_STAGE_" + Guid.NewGuid().ToString("N") + ".las");
             temporaryFiles.Add(noiseStageFile);
@@ -492,19 +495,20 @@ internal sealed class ClassificationForm : Form
             ulong? buildingCount = null;
             await Task.Run(async () =>
             {
-                if (buildHagStage)
-                {
-                    var stageResult = HagEngineClassify.Process(options, hagStageBoundaries, hagStageFile,
-                        exportFormat, progress, _cts.Token);
-                    if (runHag) hagResult = stageResult;
-                }
-
-                string currentInput = runHag ? hagStageFile : _source.Text;
+                string currentInput = options.SourceFile;
                 if (runNoise)
                 {
                     string noiseOutput = noiseStageFile ?? outputFile;
                     await PdalService.ClassifyNoiseAsync(currentInput, noiseOutput, noiseOptions, progress, _cts.Token);
                     currentInput = noiseOutput;
+                }
+
+                if (buildHagStage)
+                {
+                    var stageResult = HagEngineClassify.Process(options with { SourceFile = currentInput }, hagStageBoundaries, hagStageFile,
+                        exportFormat, progress, _cts.Token);
+                    if (runHag) hagResult = stageResult;
+                    if (runHag) currentInput = hagStageFile;
                 }
 
                 if (runBuilding)
@@ -523,11 +527,10 @@ internal sealed class ClassificationForm : Form
                         hagStageFile,
                         vegetationWorkingFile,
                         runLowVegetation,
-                        (double)_lowVegetationMinimum.Value,
-                        (double)_lowVegetationMaximum.Value,
+                        lowVegetationMinimum,
+                        lowVegetationMaximum,
                         runHighVegetation,
-                        (double)_highVegetationMinimum.Value,
-                        runNoise,
+                        highVegetationMinimum,
                         preserveExistingNonVegetationClasses: !runHag,
                         progress,
                         _cts.Token);
@@ -541,7 +544,10 @@ internal sealed class ClassificationForm : Form
             {
                 sb.AppendLine($"Biçim: {(exportFormat == ClassificationExportFormat.Las12Legacy ? "LAS 1.2 / PF3 (20-31)" : "LAS 1.4 / PF6+ (222+)")}");
                 sb.AppendLine($"Kaynak nokta: {hagResult.SourcePointCount:N0}");
-                sb.AppendLine($"HAG: min {hagResult.MinHag:0.###} / max {hagResult.MaxHag:0.###} / ort {hagResult.MeanHag:0.###} m");
+                ulong eligible = hagResult.Classes.Aggregate(0UL, (sum, item) => sum + item.PointCount);
+                sb.AppendLine($"HAG dışında tutulan class 7: {hagResult.SourcePointCount - eligible:N0}");
+                sb.AppendLine(eligible == 0 ? "HAG: hesaplanacak Noise dışı nokta yok."
+                    : $"HAG: min {hagResult.MinHag:0.###} / max {hagResult.MaxHag:0.###} / ort {hagResult.MeanHag:0.###} m");
                 sb.AppendLine();
                 sb.AppendLine("HAG sınıfları:");
                 foreach (var c in hagResult.Classes)
@@ -576,13 +582,12 @@ internal sealed class ClassificationForm : Form
         }
         finally
         {
-            if (!StringComparer.OrdinalIgnoreCase.Equals(hagStageFile, outputFile) && File.Exists(hagStageFile))
+            if (temporaryHagStage) temporaryFiles.Add(hagStageFile);
+            temporaryFiles.Add(vegetationWorkingFile);
+            foreach (string temporaryFile in temporaryFiles)
             {
-                try { File.Delete(hagStageFile); } catch { }
-            }
-            if (File.Exists(vegetationWorkingFile))
-            {
-                try { File.Delete(vegetationWorkingFile); } catch { }
+                try { if (File.Exists(temporaryFile)) File.Delete(temporaryFile); }
+                catch (Exception ex) { _editor?.WriteMessage($"\nGeçici dosya silinemedi: {temporaryFile}: {ex.Message}"); }
             }
             _apply.Enabled = true;
             _cancel.Enabled = false;

@@ -49,9 +49,21 @@ public static class HagEngineClassify
         if (exportFormat == ClassificationExportFormat.Las12Legacy)
             Las12ClassifiedWriter.ValidateSource(header);
 
-        // 1) Mevcut motor: ground grid + refinement (hiç değiştirilmeden).
-        var grid = GroundGridBuilder.Build(options, source, header, progress, cancellationToken);
-        GroundRefiner.Refine(options, source, header, grid, progress, cancellationToken);
+        ulong eligibleCount = 0;
+        var existing = new HashSet<byte>();
+        LasRawReader.ScanRecords(source, header, (buffer, offset, point, index) =>
+        {
+            byte code = LasPointRecord.Classification(buffer, offset, header.PointFormat);
+            existing.Add(code);
+            if (code != 7) eligibleCount++;
+        }, progress, 0, 3, "Noise dışındaki noktalar sayılıyor", cancellationToken);
+
+        GroundGridResult? grid = null;
+        if (eligibleCount > 0)
+        {
+            grid = GroundGridBuilder.Build(options, source, header, progress, cancellationToken, excludeNoise: true);
+            GroundRefiner.Refine(options, source, header, grid, progress, cancellationToken, excludeNoise: true);
+        }
 
         // 2) Bantlardan sınıflar ve seçilen çıktıya uygun sınıf kodları.
         var bands = CustomHagBandFactory.Create(boundaries);
@@ -66,14 +78,6 @@ public static class HagEngineClassify
         }
         else
         {
-            var existing = new HashSet<byte>();
-            LasRawReader.ScanRecords(source, header,
-                (buffer, offset, point, index) =>
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    existing.Add(LasPointRecord.Classification(buffer, offset, header.PointFormat));
-                },
-                progress, 40, 2, "Mevcut sınıf kodları toplanıyor", cancellationToken);
             var codeManager = new ClassCodeManager(existing);
             foreach (var band in bands) codes.Add(codeManager.AssignNextCode(band.DisplayName));
             collisionWarnings = codeManager.CollisionWarnings;
@@ -107,8 +111,13 @@ public static class HagEngineClassify
                 (buffer, offset, point, index) =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (LasPointRecord.Classification(buffer, offset, header.PointFormat) == 7)
+                    {
+                        writer.WriteClassified(buffer, offset, double.NaN, 7, point);
+                        return;
+                    }
                     var key = GroundGridBuilder.Key(point.X, point.Y, options.CellSize);
-                    if (!grid.Cells.TryGetValue(key, out var cell))
+                    if (grid == null || !grid.Cells.TryGetValue(key, out var cell))
                         throw new InvalidOperationException($"Point #{index:N0} için GroundGrid hücresi bulunamadı.");
 
                     double hag = point.Z - cell.GroundZ;
@@ -140,7 +149,8 @@ public static class HagEngineClassify
                 codes[i], bands[i].DisplayName, bands[i].DisplayName, MethodName, DefaultConfidence,
                 counts[i], bands[i].DisplayName));
 
-        double meanHag = header.PointCount == 0 ? 0 : sumHag / header.PointCount;
+        if (eligibleCount == 0) minHag = maxHag = double.NaN;
+        double meanHag = eligibleCount == 0 ? double.NaN : sumHag / eligibleCount;
         return new ClassificationResult(
             outputFile, header.PointCount, classes, minHag, maxHag, meanHag, collisionWarnings);
     }

@@ -104,6 +104,12 @@ internal static class PdalService
             throw new ArgumentOutOfRangeException(nameof(options.MeanK), "SOR için komşu sayısı en az 2 olmalıdır.");
         if (options.Method == NoiseDetectionMethod.Radius && (options.Radius <= 0 || options.MinimumNeighbors < 1))
             throw new ArgumentOutOfRangeException(nameof(options), "Radius yöntemi pozitif yarıçap ve en az bir komşu gerektirir.");
+        ulong eligibleCount = CountNonNoise(source, header, cancellationToken);
+        if (eligibleCount == 0)
+        {
+            File.Copy(source, output, true);
+            return;
+        }
 
         var reader = new Dictionary<string, object?>
         {
@@ -152,13 +158,18 @@ internal static class PdalService
             string methodDescription = options.Method == NoiseDetectionMethod.Statistical
                 ? $"SOR (mean K={options.MeanK}, σ={options.Multiplier:0.##})"
                 : $"yarıçap (r={options.Radius:0.##} m, min komşu={options.MinimumNeighbors})";
-            await RunPipelineAsync(new object[] { reader, outlier, writer }, pipelinePath,
+            var excludeNoise = new Dictionary<string, object?>
+            {
+                ["type"] = "filters.expression",
+                ["expression"] = "Classification != 7"
+            };
+            await RunPipelineAsync(new object[] { reader, excludeNoise, outlier, writer }, pipelinePath,
                 progress, 88,
                 $"PDAL {methodDescription} ile {header.PointCount:N0} nokta inceliyor; büyük dosyalarda zaman alabilir. İptal için düğmeye basın.",
                 cancellationToken);
 
             var result = LasRawReader.ReadHeader(workingOutput);
-            if (result.PointCount != header.PointCount || result.VersionMinor != header.VersionMinor ||
+            if (result.PointCount != eligibleCount || result.VersionMinor != header.VersionMinor ||
                 result.PointFormat != header.PointFormat || result.PointRecordLength != header.PointRecordLength)
                 throw new InvalidOperationException("PDAL noise çıktısı kaynak point count/format/record length değerlerini korumadı.");
 
@@ -215,6 +226,14 @@ internal static class PdalService
             options.ClusterTolerance <= 0 || !double.IsFinite(options.ClusterTolerance) ||
             options.MinimumClusterPoints < 2)
             throw new ArgumentOutOfRangeException(nameof(options), "Building geometri ayarları geçersiz.");
+        ulong eligibleCount = CountNonNoise(source, sourceHeader, cancellationToken);
+        if (eligibleCount != CountNonNoise(hagSource, hagHeader, cancellationToken))
+            throw new InvalidDataException("HAG stage ve kaynak Noise sınıfları uyuşmuyor.");
+        if (eligibleCount == 0)
+        {
+            File.Copy(source, output, true);
+            return 0;
+        }
 
         string? outputDirectory = Path.GetDirectoryName(output);
         if (!string.IsNullOrWhiteSpace(outputDirectory)) Directory.CreateDirectory(outputDirectory);
@@ -231,6 +250,11 @@ internal static class PdalService
                 ["type"] = "readers.las",
                 ["filename"] = hagSource,
                 ["use_eb_vlr"] = true
+            },
+            new Dictionary<string, object?>
+            {
+                ["type"] = "filters.expression",
+                ["expression"] = "Classification != 7"
             },
             new Dictionary<string, object?>
             {
@@ -275,7 +299,7 @@ internal static class PdalService
                 cancellationToken);
 
             var result = LasRawReader.ReadHeader(workingOutput);
-            if (result.PointCount != hagHeader.PointCount || result.VersionMinor != hagHeader.VersionMinor ||
+            if (result.PointCount != eligibleCount || result.VersionMinor != hagHeader.VersionMinor ||
                 result.PointFormat != hagHeader.PointFormat)
                 throw new InvalidOperationException("PDAL Building output did not preserve the HAG-stage point count/version/format.");
 
@@ -351,20 +375,28 @@ internal static class PdalService
             cancellationToken.ThrowIfCancellationRequested();
             int records = (int)Math.Min((ulong)recordsPerBlock, sourceHeader.PointCount - index);
             int sourceBytes = checked(records * sourceRecordLength);
-            int classifiedBytes = checked(records * classifiedRecordLength);
             await source.ReadExactlyAsync(sourceBlock.AsMemory(0, sourceBytes), cancellationToken);
+            int eligibleRecords = 0;
+            for (int record = 0; record < records; record++)
+                if (LasPointRecord.Classification(sourceBlock, record * sourceRecordLength, sourceHeader.PointFormat) != 7)
+                    eligibleRecords++;
+            int classifiedBytes = checked(eligibleRecords * classifiedRecordLength);
             await classified.ReadExactlyAsync(classifiedBlock.AsMemory(0, classifiedBytes), cancellationToken);
 
+            int eligibleIndex = 0;
             for (int record = 0; record < records; record++)
             {
                 int sourceOffset = record * sourceRecordLength;
-                int classifiedOffset = record * classifiedRecordLength;
+                byte existingClass = LasPointRecord.Classification(sourceBlock, sourceOffset, sourceHeader.PointFormat);
+                if (existingClass == 7) continue;
+                int classifiedOffset = eligibleIndex++ * classifiedRecordLength;
+                if (!sourceBlock.AsSpan(sourceOffset, 12).SequenceEqual(classifiedBlock.AsSpan(classifiedOffset, 12)))
+                    throw new InvalidDataException("PDAL çıktı nokta sırası veya koordinatları kaynakla uyuşmuyor.");
                 if (LasPointRecord.Classification(classifiedBlock, classifiedOffset, classifiedHeader.PointFormat) != targetClass)
                     continue;
 
-                byte existingClass = LasPointRecord.Classification(sourceBlock, sourceOffset, sourceHeader.PointFormat);
                 if (targetClass == 6 &&
-                    (existingClass == 7 || (preserveExistingClasses && existingClass is not (0 or 1))))
+                    preserveExistingClasses && existingClass is not (0 or 1))
                     continue;
                 if (existingClass != targetClass) newlyClassified++;
                 if (sourceHeader.PointFormat <= 5)
@@ -382,6 +414,16 @@ internal static class PdalService
             await output.WriteAsync(copyBuffer.AsMemory(0, bytesRead), cancellationToken);
 
         return newlyClassified;
+    }
+
+    private static ulong CountNonNoise(string path, LasHeaderInfo header, CancellationToken cancellationToken)
+    {
+        ulong count = 0;
+        LasRawReader.ScanRecords(path, header, (buffer, offset, point, index) =>
+        {
+            if (LasPointRecord.Classification(buffer, offset, header.PointFormat) != 7) count++;
+        }, null, 0, 0, "Noise dışındaki noktalar sayılıyor", cancellationToken);
+        return count;
     }
 
     public static async Task<string> VersionAsync(CancellationToken ct)

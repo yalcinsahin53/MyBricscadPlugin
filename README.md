@@ -47,3 +47,10 @@ The large `PDAL-runtime-2.10.2.zip` is intentionally not stored in this reposito
 For manual loading, run `NETLOAD` and select `Contents\Win64\BricsCadUnifiedMenu.dll`. Keep all files in `Contents\Win64` together; the unified menu loads the HAG and CoPre360 companion assemblies from that folder.
 
 The main ribbon commands include HAG classification, CoPre360, layer maintenance, layer labels, and cursor-centered 3D orbit. Noise classification is available in the classification window.
+
+When selected together, classification runs Noise first, then HAG, Building,
+Low Vegetation and High Vegetation. Existing and newly detected LAS class 7
+points are excluded from the other classifiers and their ground/neighborhood
+calculations. HAG exports retain those points as class 7 with a NaN HAG no-data
+value; Noise-only keeps the source LAS profile. Building and Noise use the
+separately installed PDAL runtime.

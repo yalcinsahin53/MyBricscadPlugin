@@ -48,3 +48,20 @@ horizontal rectangles, color stops, 0°/90° angles, nested transforms, and
 rejects unverified angles, shifted gradients and holes. Set
 `BLOCK_SVG_GRADIENT_SAMPLE` to the Cupe DWG for an additional real-block SVG
 export. Visual fidelity in BricsCAD and QGIS must be tested separately.
+
+Run `BLOCKSVGORDERTEST` in a new, disposable drawing to exercise every pair
+and both drawing orders of SOLID, LINEAR gradient, transparent ANSI31 and
+ANSI31 with an opaque colored background. It creates 12 block references in
+the current drawing, checks their SVG element ordering and writes
+`order-result.txt` and 12 SVGs to `BLOCK_CAD_TEST_OUTPUT`. Do not run this
+command in a user's drawing. Inspect the result file for `FAIL`; rendering
+comparisons are separate. A gradient behind a pattern is a separate hatch,
+not a gradient-valued background property on the patterned hatch.
+
+`compare_draw_order.py` compares the SVG output to a calibrated BricsCAD
+viewport snapshot, verifies visible pattern strokes, and checks QGIS's SVG
+cache against Qt's renderer. Run it with the QGIS Python environment and
+provide `--output-dir`, `--snapshot`, `--left`, `--top`, `--step` and `--size`.
+The current sampling is calibrated for 202-pixel fixture squares. For example,
+the original 1920×1000 test snapshot used `--left 15 --top 369 --step 252
+--size 202`. Recalibrate or recapture before using a different viewport.

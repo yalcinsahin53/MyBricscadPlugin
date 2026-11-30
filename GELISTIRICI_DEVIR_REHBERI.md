@@ -18,6 +18,13 @@ türleri, diğer merkez dışı seçenekler ve farklı duraklı gradyanlar henü
 Bu çalışma için GitHub Actions test paketi kullanılır; son GitHub Release
 sürümü 1.6.28'dir.
 
+**Gradyan araştırma notu:** Kare INVSPHERICAL örneğinde sarı-beyaz renkler
+için kare eşdeğer renk eğrileri iyi sonuç verirken sarı-mavi örnekte aynı
+yaklaşım belirgin biçimde farklı çıkmıştır (ortalama maksimum kanal farkı
+27,4/255). Tek renk çifti ile elde edilen bir eğri tüm gradyanlara
+genellenmemeli; kare ve doğrulanmamış diğer durumlar reddedilmeye devam
+edilmelidir. Vektörel SVG ve QGIS uyumluluğu korunmalıdır.
+
 **Temel kaynak commit'i:** `21ac88062c7f042d2993bebb9ceb738d8607d6eb`;
 blok işlemleri ve bu rehber hazırlanma tarihinde bu temel commit'ten sonra eklenmiştir.
 

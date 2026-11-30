@@ -4,7 +4,7 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.31 (test sürümü)
+**Yerel ürün sürümü:** 1.6.32 (test sürümü)
 
 **Devam eden çalışma:** Merkezli, iki uç renkli LINEAR, CYLINDER ve
 INVCYLINDER hatch için vektörel SVG desteği ve çizim sırası yerel kaynakta
@@ -14,7 +14,11 @@ ve 0°/90° açılarda yaklaşık radial SVG olarak aktarılır. Cupe için
 gerçek BricsCAD ve QGIS görüntüleriyle karşılaştırıldı; yaklaşım birebir değildir.
 Merkez dışı LINEAR gradyanlar yalnız eksene paralel dikdörtgen sınırda, 0°
 ve 90° açılarda ve 0–1 kaydırma aralığında desteklenir. Diğer gradyan
-türleri, diğer merkez dışı seçenekler ve farklı duraklı gradyanlar henüz desteklenmez.
+türleri ve diğer merkez dışı seçenekler uyarıyla
+doğrusal yaklaşık SVG olarak aktarılır. Orijinal şekil ve kaydırma korunmaz;
+çıktı ciddi biçimde farklı görünebilir. Hangi bloklarda bu yöntemin
+kullanıldığı sonuç penceresinde ve SVG üzerinde belirtilir. Geçersiz veri
+desteklenmeyen geometri ve iki uç dışındaki renk durakları hata vermeye devam eder.
 Bu çalışma için GitHub Actions test paketi kullanılır; son GitHub Release
 sürümü 1.6.28'dir.
 
@@ -22,8 +26,9 @@ sürümü 1.6.28'dir.
 için kare eşdeğer renk eğrileri iyi sonuç verirken sarı-mavi örnekte aynı
 yaklaşım belirgin biçimde farklı çıkmıştır (ortalama maksimum kanal farkı
 27,4/255). Tek renk çifti ile elde edilen bir eğri tüm gradyanlara
-genellenmemeli; kare ve doğrulanmamış diğer durumlar reddedilmeye devam
-edilmelidir. Vektörel SVG ve QGIS uyumluluğu korunmalıdır.
+genellenmemeli; kare ve doğrulanmamış diğer durumlarda yalnız kullanıcıya
+bildirilen doğrusal yedek gösterim kullanılmalıdır. Vektörel SVG ve QGIS
+uyumluluğu korunmalıdır.
 
 **Temel kaynak commit'i:** `21ac88062c7f042d2993bebb9ceb738d8607d6eb`;
 blok işlemleri ve bu rehber hazırlanma tarihinde bu temel commit'ten sonra eklenmiştir.

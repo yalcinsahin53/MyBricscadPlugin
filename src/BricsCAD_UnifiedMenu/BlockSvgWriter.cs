@@ -9,10 +9,10 @@ internal static class BlockSvgWriter
 {
     private sealed record Stroke(List<Point3d> Points, string Color, bool Filled = false);
     private sealed record GradientFill(Point3d Start, Point3d End, Point3d Origin, Point3d XAxis, Point3d YAxis,
-        List<string> Colors, bool Radial = false, double Radius = 0);
+        List<string> Colors, bool Radial = false, double Radius = 0, string? Approximation = null);
     private sealed record HatchFill(List<List<Point3d>> Loops, string Color, GradientFill? Gradient = null);
 
-    public static void Write(Database database, Transaction transaction, ObjectId recordId, string path)
+    public static IReadOnlyList<string> Write(Database database, Transaction transaction, ObjectId recordId, string path)
     {
         var strokes = new List<Stroke>();
         var hatches = new Dictionary<int, HatchFill>();
@@ -90,6 +90,8 @@ internal static class BlockSvgWriter
                 writer.WriteAttributeString("d", string.Join(" ", hatch.Loops.Select(loop =>
                     string.Join(" ", loop.Select((p, i) => $"{(i == 0 ? "M" : "L")} {Num(p.X)} {Num(-p.Y)}")) + " Z")));
                 writer.WriteAttributeString("fill", hatch.Gradient == null ? hatch.Color : $"url(#gradient{index})");
+                if (hatch.Gradient?.Approximation is string approximation)
+                    writer.WriteAttributeString("data-gradient-approximation", approximation);
                 writer.WriteAttributeString("fill-rule", "evenodd");
                 writer.WriteAttributeString("stroke", "none");
                 writer.WriteEndElement();
@@ -116,6 +118,8 @@ internal static class BlockSvgWriter
             writer.WriteEndElement();
         }
         writer.WriteEndElement();
+        return hatches.Values.Where(h => h.Gradient?.Approximation != null)
+            .Select(h => h.Gradient!.Approximation!).ToArray();
     }
 
     private static void Collect(Transaction tr, ObjectId recordId, Matrix3d transform, ObjectId inheritedLayer,
@@ -196,43 +200,41 @@ internal static class BlockSvgWriter
     private static GradientFill ReadGradient(Hatch hatch, Matrix3d transform)
     {
         string name = hatch.GradientName.ToUpperInvariant();
-        if (name != "LINEAR" && name != "CYLINDER" && name != "INVCYLINDER" && name != "INVSPHERICAL")
-            throw new InvalidOperationException($"Desteklenmeyen gradyan türü: {hatch.GradientName}.");
         if (!double.IsFinite(hatch.GradientAngle) || !float.IsFinite(hatch.GradientShift))
             throw new InvalidOperationException("Gradyan açısı veya kaydırma değeri geçersiz.");
         double dx = Math.Cos(hatch.GradientAngle), dy = Math.Sin(hatch.GradientAngle);
         float shift = hatch.GradientShift;
-        if (shift != 0 && (name != "LINEAR" || shift < 0 || shift > 1 ||
-            !(Math.Abs(dx - 1) < 1e-10 && Math.Abs(dy) < 1e-10 ||
-              Math.Abs(dy - 1) < 1e-10 && Math.Abs(dx) < 1e-10)))
-            throw new InvalidOperationException("Bu açı veya türde merkez dışı gradyan henüz desteklenmiyor.");
+        if (shift < 0 || shift > 1)
+            throw new InvalidOperationException("Gradyan kaydırma değeri 0 ile 1 arasında olmalıdır.");
         var stops = hatch.GetGradientColors();
         if (stops.Length != 2 || stops[0].get_Value() != 0 || stops[1].get_Value() != 1)
             throw new InvalidOperationException("İki uç rengi dışındaki gradyan durakları henüz desteklenmiyor.");
         var localLoops = ReadHatch(hatch, Matrix3d.Identity);
+        bool axisAngle = Math.Abs(dx - 1) < 1e-10 && Math.Abs(dy) < 1e-10 ||
+                         Math.Abs(dy - 1) < 1e-10 && Math.Abs(dx) < 1e-10;
+        bool rectangular = true;
         if (shift != 0 || name == "INVSPHERICAL")
         {
             var outer = localLoops[0];
             double left = outer.Min(p => p.X), right = outer.Max(p => p.X);
             double bottom = outer.Min(p => p.Y), top = outer.Max(p => p.Y);
             double tolerance = Math.Max(right - left, top - bottom) * 1e-7;
-            if (!IsRectangle(outer) || (name == "INVSPHERICAL" && hatch.NumberOfLoops != 1) ||
-                localLoops.Skip(1).SelectMany(loop => loop).Any(p =>
+            rectangular = IsRectangle(outer) && !(name == "INVSPHERICAL" && hatch.NumberOfLoops != 1) &&
+                !localLoops.Skip(1).SelectMany(loop => loop).Any(p =>
                     p.X < left - tolerance || p.X > right + tolerance ||
-                    p.Y < bottom - tolerance || p.Y > top + tolerance))
-                throw new InvalidOperationException("Bu gradyanda dikdörtgen dışındaki sınır düzeni henüz desteklenmiyor.");
+                    p.Y < bottom - tolerance || p.Y > top + tolerance);
         }
         var points = localLoops.SelectMany(loop => loop).ToArray();
         double minX = points.Min(p => p.X), maxX = points.Max(p => p.X);
         double minY = points.Min(p => p.Y), maxY = points.Max(p => p.Y);
-        if (name == "INVSPHERICAL")
-        {
-            double ratio = (maxX - minX) / (maxY - minY);
-            if (!double.IsFinite(ratio) || ratio < 2 - 1e-8 || ratio > 3.5 + 1e-8 ||
-                !(Math.Abs(dx - 1) < 1e-10 && Math.Abs(dy) < 1e-10 ||
-                  Math.Abs(dy - 1) < 1e-10 && Math.Abs(dx) < 1e-10))
-                throw new InvalidOperationException("INVSPHERICAL yalnız 2:1–3,5:1 yatay dikdörtgenlerde ve eksen açılarında destekleniyor.");
-        }
+        double ratio = (maxX - minX) / (maxY - minY);
+        bool validated = (
+            shift == 0 && (name == "LINEAR" || name == "CYLINDER" || name == "INVCYLINDER") ||
+            name == "LINEAR" && shift != 0 && axisAngle && rectangular ||
+            name == "INVSPHERICAL" && shift == 0 && axisAngle && rectangular &&
+                double.IsFinite(ratio) && ratio >= 2 - 1e-8 && ratio <= 3.5 + 1e-8);
+        string? approximation = validated ? null :
+            $"{hatch.GradientName}: doğrulanmamış gradyan doğrusal yaklaşık gösterildi; şekil, açı, kaydırma veya renk geçişi farklı görünebilir.";
         double extent = (Math.Abs(dx) * (maxX - minX) + Math.Abs(dy) * (maxY - minY)) / 2;
         if (!double.IsFinite(extent) || extent <= 1e-12)
             throw new InvalidOperationException("Gradyan boyutları geçersiz.");
@@ -242,7 +244,7 @@ internal static class BlockSvgWriter
         for (int i = 0; i <= steps; i++)
         {
             double position = (double)i / steps;
-            double value = name == "LINEAR"
+            double value = !validated ? position : name == "LINEAR"
                 ? shift / 4.0 + position * (1 - shift / 4.0)
                 : name == "INVSPHERICAL" ? 1 - Math.Cos(Math.PI * position / 2)
                 : Math.Sin(Math.PI * position);
@@ -251,13 +253,13 @@ internal static class BlockSvgWriter
             colors.Add($"rgb({color.R},{color.G},{color.B})");
         }
         return new GradientFill(
-            new Point3d(name == "INVSPHERICAL" ? cx : cx - dx * extent,
-                name == "INVSPHERICAL" ? cy : cy - dy * extent, hatch.Elevation),
+            new Point3d(validated && name == "INVSPHERICAL" ? cx : cx - dx * extent,
+                validated && name == "INVSPHERICAL" ? cy : cy - dy * extent, hatch.Elevation),
             new Point3d(cx + dx * extent, cy + dy * extent, hatch.Elevation),
             new Point3d(0, 0, hatch.Elevation).TransformBy(transform),
             new Point3d(1, 0, hatch.Elevation).TransformBy(transform),
             new Point3d(0, 1, hatch.Elevation).TransformBy(transform), colors,
-            name == "INVSPHERICAL", (maxX - minX) / 2);
+            validated && name == "INVSPHERICAL", (maxX - minX) / 2, approximation);
     }
 
     private static bool IsRectangle(List<Point3d> loop)

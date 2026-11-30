@@ -36,16 +36,15 @@ background geometry, color and drawing order against BricsCAD's exploded data.
 
 The test also checks centered LINEAR, CYLINDER and INVCYLINDER gradients with
 two endpoint colors, one-color mode, even-odd holes, a
-pattern explicitly ordered above the gradient, nested transforms, and rejection
-of unsupported shifted and INVSPHERICAL configurations. Shifted LINEAR gradients on
+pattern explicitly ordered above the gradient, nested transforms, and warning
+and SVG marking for approximate fallbacks. Shifted LINEAR gradients on
 rectangles are tested at 0° and 90°, including unsupported-angle and
-unsupported-boundary rejection. Visual comparison against BricsCAD and QGIS
-rendering remains a separate integration check; shifted gradients on other
-shapes, angles or types and gradients without two endpoint stops are not yet supported.
+unsupported-boundary fallback. Visual comparison against BricsCAD and QGIS
+rendering remains a separate integration check.
 
 The test covers the restricted INVSPHERICAL approximation on 2:1 to 3.5:1
 horizontal rectangles, color stops, 0°/90° angles, nested transforms, and
-rejects unverified angles, shifted gradients and holes. Set
+checks the warned linear approximation for unverified angles, shifts and holes. Set
 `BLOCK_SVG_GRADIENT_SAMPLE` to the Cupe DWG for an additional real-block SVG
 export. Visual fidelity in BricsCAD and QGIS must be tested separately.
 

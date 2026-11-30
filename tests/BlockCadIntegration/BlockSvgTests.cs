@@ -72,9 +72,9 @@ public sealed class BlockSvgTests
             TestPatterns(folder);
             message += "\nPASS: ANSI31, ANSI32, ANSI33, ANSI34 and ANSI37 pattern geometry survives DWG roundtrip.";
             TestLinearGradient(folder);
-            message += "\nPASS: linear, shifted linear and cylindrical gradients, holes, transforms, draw order and unsupported cases.";
+            message += "\nPASS: linear, shifted linear and cylindrical gradients, holes, transforms, draw order and approximate fallback.";
             TestInverseSpherical(folder);
-            message += "\nPASS: restricted INVSPHERICAL gradients, nested transform and unsupported cases.";
+            message += "\nPASS: restricted INVSPHERICAL gradients, nested transform and approximate fallback.";
             string? gradientSample = Environment.GetEnvironmentVariable("BLOCK_SVG_GRADIENT_SAMPLE");
             if (!string.IsNullOrWhiteSpace(gradientSample))
             {
@@ -83,7 +83,8 @@ public sealed class BlockSvgTests
                 using var tr = source.TransactionManager.StartTransaction();
                 var table = (BlockTable)tr.GetObject(source.BlockTableId, OpenMode.ForRead);
                 Check(table.Has("Cupe"), "Cupe block missing");
-                BlockSvgWriter.Write(source, tr, table["Cupe"], Path.Combine(folder, "gradient-Cupe.svg"));
+                var warnings = BlockSvgWriter.Write(source, tr, table["Cupe"], Path.Combine(folder, "gradient-Cupe.svg"));
+                Check(warnings.Count == 0, "Validated Cupe unexpectedly used fallback");
                 tr.Commit();
                 message += "\nPASS: actual Cupe gradient exported to SVG.";
             }
@@ -322,7 +323,7 @@ public sealed class BlockSvgTests
         order.MoveToBottom(new ObjectIdCollection { gradient.ObjectId });
         XNamespace ns = "http://www.w3.org/2000/svg";
         string path = Path.Combine(folder, "gradient-linear.svg");
-        BlockSvgWriter.Write(db, tr, id, path);
+        Check(BlockSvgWriter.Write(db, tr, id, path).Count == 0, "Validated linear gradient unexpectedly used fallback");
         var doc = XDocument.Load(path);
         var definition = doc.Root!.Element(ns + "defs")!.Element(ns + "linearGradient")!;
         var stops = definition.Elements(ns + "stop").ToArray();
@@ -348,10 +349,7 @@ public sealed class BlockSvgTests
         string angledPath = Path.Combine(folder, "gradient-angle45.svg");
         BlockSvgWriter.Write(db, tr, id, angledPath);
         gradient.GradientShift = 1;
-        bool rejected = false;
-        try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-shift-unsupported.svg")); }
-        catch (InvalidOperationException) { rejected = true; }
-        Check(rejected, "Unverified gradient shift must be rejected");
+        CheckFallback(db, tr, id, Path.Combine(folder, "gradient-shift-fallback.svg"));
         foreach (double angle in new[] { 0.0, Math.PI / 2 })
         {
             gradient.GradientAngle = angle;
@@ -400,10 +398,18 @@ public sealed class BlockSvgTests
             gradient.GradientAngle = 0;
         }
         gradient.SetGradient(GradientPatternType.PreDefinedGradient, "INVSPHERICAL");
-        rejected = false;
-        try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-spherical-unsupported.svg")); }
-        catch (InvalidOperationException) { rejected = true; }
-        Check(rejected, "Unverified inverse-spherical boundary must be rejected");
+        CheckFallback(db, tr, id, Path.Combine(folder, "gradient-spherical-fallback.svg"));
+        string nestedFallback = Path.Combine(folder, "gradient-nested-fallback.svg");
+        CheckFallback(db, tr, outerId, nestedFallback);
+        var fallbackElements = XDocument.Load(nestedFallback).Root!.Elements().ToArray();
+        int fallbackIndex = Array.FindIndex(fallbackElements, e => e.Attribute("data-gradient-approximation") != null);
+        int patternIndex = Array.FindIndex(fallbackElements, e => (string?)e.Attribute("stroke") == "rgb(19,76,0)");
+        Check(fallbackIndex >= 0 && patternIndex > fallbackIndex, "Pattern must remain above nested fallback gradient");
+        foreach (string type in new[] { "SPHERICAL", "HEMISPHERICAL", "INVHEMISPHERICAL", "CURVED", "INVCURVED" })
+        {
+            gradient.SetGradient(GradientPatternType.PreDefinedGradient, type);
+            CheckFallback(db, tr, id, Path.Combine(folder, "gradient-fallback-" + type + ".svg"));
+        }
         var wide = new BlockTableRecord { Name = "WideGradients" };
         ObjectId wideId = table.Add(wide);
         tr.AddNewlyCreatedDBObject(wide, true);
@@ -449,10 +455,7 @@ public sealed class BlockSvgTests
             new Point2dCollection { new(0, 0), new(100, 0), new(50, 100) },
             new DoubleCollection { 0, 0, 0 });
         triangleHatch.EvaluateHatch(true);
-        rejected = false;
-        try { BlockSvgWriter.Write(db, tr, triangleId, Path.Combine(folder, "gradient-shift-triangle-unsupported.svg")); }
-        catch (InvalidOperationException) { rejected = true; }
-        Check(rejected, "Unverified shifted gradient boundary must be rejected");
+        CheckFallback(db, tr, triangleId, Path.Combine(folder, "gradient-shift-triangle-fallback.svg"));
         tr.Commit();
     }
 
@@ -484,7 +487,7 @@ public sealed class BlockSvgTests
             {
                 hatch.GradientAngle = angle;
                 string path = Path.Combine(folder, $"gradient-invspherical-{width}-{(angle == 0 ? 0 : 90)}.svg");
-                BlockSvgWriter.Write(db, tr, id, path);
+                Check(BlockSvgWriter.Write(db, tr, id, path).Count == 0, "Validated inverse-spherical gradient unexpectedly used fallback");
                 var radial = XDocument.Load(path).Root!.Element(ns + "defs")!.Element(ns + "radialGradient")!;
                 Check((string?)radial.Attribute("r") == (width / 2).ToString(), "Unexpected radial gradient radius");
                 var colors = radial.Elements(ns + "stop").ToArray();
@@ -492,16 +495,10 @@ public sealed class BlockSvgTests
                       (string?)colors[^1].Attribute("stop-color") == "rgb(255,255,255)", "Radial gradient colors changed");
             }
             hatch.GradientAngle = Math.PI / 4;
-            bool rejected = false;
-            try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-angle-unsupported.svg")); }
-            catch (InvalidOperationException) { rejected = true; }
-            Check(rejected, "Unverified radial angle must be rejected");
+            CheckFallback(db, tr, id, Path.Combine(folder, "gradient-radial-angle-fallback.svg"));
             hatch.GradientAngle = 0;
             hatch.GradientShift = 1;
-            rejected = false;
-            try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-shift-unsupported.svg")); }
-            catch (InvalidOperationException) { rejected = true; }
-            Check(rejected, "Shifted radial gradient must be rejected");
+            CheckFallback(db, tr, id, Path.Combine(folder, "gradient-radial-shift-fallback.svg"));
             hatch.GradientShift = 0;
             if (width == 300)
             {
@@ -509,10 +506,7 @@ public sealed class BlockSvgTests
                     new Point2dCollection { new(100, 25), new(200, 25), new(200, 75), new(100, 75) },
                     new DoubleCollection { 0, 0, 0, 0 });
                 hatch.EvaluateHatch(true);
-                rejected = false;
-                try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-hole-unsupported.svg")); }
-                catch (InvalidOperationException) { rejected = true; }
-                Check(rejected, "Unverified radial holes must be rejected");
+                CheckFallback(db, tr, id, Path.Combine(folder, "gradient-radial-hole-fallback.svg"));
                 hatch.RemoveLoopAt(1);
                 hatch.EvaluateHatch(true);
                 hatch.SetGradientColors(new[] {
@@ -563,12 +557,20 @@ public sealed class BlockSvgTests
             foreach (Point2d point in example.Points) bulges.Add(0);
             hatch.AppendLoop(HatchLoopTypes.External, example.Points, bulges);
             hatch.EvaluateHatch(true);
-            bool rejected = false;
-            try { BlockSvgWriter.Write(db, tr, id, Path.Combine(folder, "gradient-radial-" + example.Name + "-unsupported.svg")); }
-            catch (InvalidOperationException) { rejected = true; }
-            Check(rejected, "Unverified radial boundary must be rejected: " + example.Name);
+            CheckFallback(db, tr, id, Path.Combine(folder, "gradient-radial-" + example.Name + "-fallback.svg"));
         }
         tr.Commit();
+    }
+
+    private static void CheckFallback(Database db, Transaction tr, ObjectId id, string path)
+    {
+        var warnings = BlockSvgWriter.Write(db, tr, id, path);
+        XNamespace ns = "http://www.w3.org/2000/svg";
+        var root = XDocument.Load(path).Root!;
+        Check(warnings.Count == 1 && warnings[0].Contains("doğrusal yaklaşık"), "Fallback warning missing");
+        Check(root.Element(ns + "defs")!.Elements(ns + "linearGradient").Any() &&
+              root.Elements(ns + "path").Any(p => (string?)p.Attribute("data-gradient-approximation") == warnings[0]),
+            "Fallback SVG or persistent warning missing");
     }
 
     private static void TestPatternBackground(string input, string folder)

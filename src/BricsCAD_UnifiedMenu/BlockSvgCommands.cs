@@ -21,6 +21,7 @@ public sealed class BlockSvgCommands
         if (outputDialog.ShowDialog() != WinForms.DialogResult.OK) return;
 
         var issues = new List<string>();
+        var approximations = new List<string>();
         int written = 0;
         try
         {
@@ -51,8 +52,10 @@ public sealed class BlockSvgCommands
                         {
                             if (!BlockExportFileNames.IsValidBlockName(block.Name))
                                 throw new InvalidOperationException("Ad Windows dosya adı olarak kullanılamıyor.");
-                            BlockSvgWriter.Write(database, transaction, block.Id, temporary);
+                            var warnings = BlockSvgWriter.Write(database, transaction, block.Id, temporary);
                             string destination = BlockSvgFileNames.MoveWithoutOverwrite(temporary, outputDialog.SelectedPath, block.Name);
+                            foreach (string warning in warnings)
+                                approximations.Add($"{label} → {Path.GetFileName(destination)}: {warning}");
                             document.Editor.WriteMessage($"\nSVG kaydedildi: {destination}");
                             written++;
                         }
@@ -69,10 +72,12 @@ public sealed class BlockSvgCommands
             }
             string summary = $"{files.Length} DWG tarandı, {written} SVG kaydedildi.";
             if (written > 0) summary += "\nEğriler yaklaşık çizgilerle gösterilir; çizgi kalınlığı ve nokta simgeleri standartlaştırılır. Çizgi tipi ve saydamlık korunmaz.";
+            if (approximations.Count > 0)
+                summary += "\n\nYaklaşık gradyan kullanılanlar (görsel olarak kontrol edin):\n" + string.Join("\n", approximations);
             if (issues.Count > 0) summary += "\n\nDönüştürülemeyenler:\n" + string.Join("\n", issues);
             document.Editor.WriteMessage("\n" + summary);
             WinForms.MessageBox.Show(summary, "SVG Oluştur", WinForms.MessageBoxButtons.OK,
-                issues.Count == 0 ? WinForms.MessageBoxIcon.Information : WinForms.MessageBoxIcon.Warning);
+                issues.Count == 0 && approximations.Count == 0 ? WinForms.MessageBoxIcon.Information : WinForms.MessageBoxIcon.Warning);
         }
         catch (System.Exception ex)
         {

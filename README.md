@@ -101,8 +101,12 @@ boundaries. Centered INVSPHERICAL is approximated by a radial SVG gradient
 only for a single axis-aligned horizontal rectangular boundary of aspect ratio
 2:1 through 3.5:1 and angles 0° or 90°; this includes Cupe.
 Other gradient types, INVSPHERICAL with holes or other shapes and angles,
-shifted gradients with other shapes, angles or types, and gradients without
-two endpoint stops are not yet supported.
+and shifted gradients with other shapes, angles or types use a generic linear SVG approximation along the
+stored gradient angle. The stored colors are sampled; the original nonlinear
+shape and shift are not reproduced and the result can look substantially
+different. Each affected block is listed in the completion warning, and its
+SVG path contains a `data-gradient-approximation` attribute. Gradients without
+exactly two endpoint stops, invalid shift values and unsupported geometry remain errors.
 3D geometry, text, attributes, external references, and width-bearing polylines
 are not supported: affected SVGs are skipped and reported, not partially
 written. Other unsupported entity types are likewise reported.

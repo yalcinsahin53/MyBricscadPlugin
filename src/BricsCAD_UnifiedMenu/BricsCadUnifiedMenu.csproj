@@ -11,7 +11,7 @@
     <AssemblyName>BricsCadUnifiedMenu</AssemblyName>
     <RootNamespace>BricsCadUnifiedMenu</RootNamespace>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <Version>1.6.25</Version>
+    <Version>1.6.26</Version>
     <FileVersion>$(Version).0</FileVersion>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>

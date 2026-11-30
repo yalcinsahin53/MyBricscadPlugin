@@ -22,3 +22,8 @@ DWG folder to report sample conversion successes and failures; generated files
 and `svg-result.txt` go into `BLOCK_CAD_TEST_OUTPUT`. The sample test exercises
 the writer directly, not the ribbon or interactive folder dialogs. QGIS
 rendering is a separate manual integration check.
+
+The test also constructs nested SOLID hatch boundaries for Normal, Outer and
+Ignore styles. Set `BLOCK_SVG_HATCH_SAMPLE` to the source legend DWG to export
+the two named foliage blocks into test DWGs, then convert and validate their
+two hatch paths. These example-specific tests do not alter the source DWG.

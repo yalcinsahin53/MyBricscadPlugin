@@ -67,6 +67,35 @@ public sealed class BlockSvgTests
                 tr.Commit();
             }
             string message = "PASS: nested transform, RGB, solid fill, viewBox, units and 3D rejection.";
+            TestHatchStyles(folder);
+            message += "\nPASS: solid hatch Normal, Outer and Ignore nested boundary output.";
+            string? hatchSample = Environment.GetEnvironmentVariable("BLOCK_SVG_HATCH_SAMPLE");
+            if (!string.IsNullOrWhiteSpace(hatchSample))
+            {
+                using var source = new Database(false, true);
+                source.ReadDwgFile(hatchSample, FileOpenMode.OpenForReadAndAllShare, false, "");
+                using var tr = source.TransactionManager.StartTransaction();
+                var table = (BlockTable)tr.GetObject(source.BlockTableId, OpenMode.ForRead);
+                foreach (string name in new[] { "HerDemYesilGenisYaprakli", "YaprakDokenGenisYaprakli" })
+                {
+                    Check(table.Has(name), "Sample block missing: " + name);
+                    string dwg = Path.Combine(folder, name + ".dwg");
+                    BlockDrawingWriter.Write(source, table[name], dwg);
+                    using var saved = new Database(false, true);
+                    saved.ReadDwgFile(dwg, FileOpenMode.OpenForReadAndAllShare, false, "");
+                    using var savedTr = saved.TransactionManager.StartTransaction();
+                    var savedTable = (BlockTable)savedTr.GetObject(saved.BlockTableId, OpenMode.ForRead);
+                    string svg = Path.Combine(folder, name + ".svg");
+                    BlockSvgWriter.Write(saved, savedTr, savedTable[name], svg);
+                    XNamespace ns = "http://www.w3.org/2000/svg";
+                    var fills = XDocument.Load(svg).Root!.Elements(ns + "path")
+                        .Where(x => (string?)x.Attribute("fill-rule") == "evenodd").ToArray();
+                    Check(fills.Length == 2, name + ": two hatch fills expected");
+                    savedTr.Commit();
+                    message += "\nPASS: Hatch block DWG and SVG generated: " + name;
+                }
+                tr.Commit();
+            }
             string? directory = Environment.GetEnvironmentVariable("BLOCK_SVG_SAMPLES");
             if (!string.IsNullOrWhiteSpace(directory))
             {
@@ -94,6 +123,43 @@ public sealed class BlockSvgTests
             File.WriteAllText(Path.Combine(folder, "svg-result.txt"), message);
         }
         catch (System.Exception ex) { File.WriteAllText(Path.Combine(folder, "svg-result.txt"), "FAIL: " + ex); }
+    }
+
+    private static void TestHatchStyles(string folder)
+    {
+        using var db = new Database(true, true);
+        using var tr = db.TransactionManager.StartTransaction();
+        var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+        foreach (var style in new[] { HatchStyle.Normal, HatchStyle.Outer, HatchStyle.Ignore })
+        {
+            var record = new BlockTableRecord { Name = "Hatch" + style };
+            ObjectId id = table.Add(record);
+            tr.AddNewlyCreatedDBObject(record, true);
+            var hatch = new Hatch { HatchStyle = style, Color = Teigha.Colors.Color.FromRgb(19, 76, 0) };
+            record.AppendEntity(hatch);
+            tr.AddNewlyCreatedDBObject(hatch, true);
+            hatch.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
+            foreach (double offset in new[] { 0.0, 2.0, 4.0 })
+            {
+                var vertices = new Point2dCollection
+                {
+                    new Point2d(offset, offset), new Point2d(10 - offset, offset),
+                    new Point2d(10 - offset, 10 - offset), new Point2d(offset, 10 - offset)
+                };
+                hatch.AppendLoop(offset == 0 ? HatchLoopTypes.External : HatchLoopTypes.Default, vertices,
+                    new DoubleCollection { 0, 0, 0, 0 });
+            }
+            hatch.EvaluateHatch(true);
+            string svg = Path.Combine(folder, "style-" + style + ".svg");
+            BlockSvgWriter.Write(db, tr, id, svg);
+            XNamespace ns = "http://www.w3.org/2000/svg";
+            var path = XDocument.Load(svg).Root!.Element(ns + "path")!;
+            string d = (string)path.Attribute("d")!;
+            int count = d.Count(c => c == 'M');
+            Check(count == (style == HatchStyle.Normal ? 3 : style == HatchStyle.Outer ? 2 : 1),
+                "Unexpected nested loop count for " + style);
+        }
+        tr.Commit();
     }
 
     private static void Check(bool value, string message)

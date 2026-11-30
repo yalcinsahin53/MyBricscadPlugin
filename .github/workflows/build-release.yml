@@ -1,0 +1,142 @@
+name: Build BricsCAD HAG and CoPre360 bundle
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "bricscad-unified-menu-v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish HAG Tools
+        shell: pwsh
+        run: |
+          dotnet restore src/BricsCAD_HAG_Tools/BricsCadHag.csproj -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw "HAG restore failed." }
+          dotnet publish src/BricsCAD_HAG_Tools/BricsCadHag.csproj -c Release --no-restore -r win-x64 --self-contained false -o artifacts/hag
+          if ($LASTEXITCODE -ne 0) { throw "HAG publish failed." }
+
+      - name: Publish CoPre360
+        shell: pwsh
+        run: |
+          dotnet restore src/BricsCAD_CoPre360/BricsCadCoPre360.csproj -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw "CoPre360 restore failed." }
+          dotnet publish src/BricsCAD_CoPre360/BricsCadCoPre360.csproj -c Release --no-restore -r win-x64 --self-contained false -o artifacts/copre360
+          if ($LASTEXITCODE -ne 0) { throw "CoPre360 publish failed." }
+
+      - name: Publish unified menu
+        shell: pwsh
+        run: |
+          dotnet restore src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw "Unified menu restore failed." }
+          dotnet publish src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj -c Release --no-restore -r win-x64 --self-contained false -o artifacts/menu
+          if ($LASTEXITCODE -ne 0) { throw "Unified menu publish failed." }
+
+      - name: Assemble and verify bundle
+        shell: pwsh
+        run: |
+          $contents = "package/BricsCAD-HAG-CoPre360.bundle/Contents/Win64"
+          New-Item -ItemType Directory -Force $contents | Out-Null
+          Copy-Item artifacts/copre360/* $contents -Recurse -Force
+          Copy-Item artifacts/hag/BricsCadHagV0461PureLas.dll $contents -Force
+          Copy-Item artifacts/hag/BricsCadHagV0461PureLas.deps.json $contents -Force -ErrorAction SilentlyContinue
+          Copy-Item artifacts/menu/BricsCadUnifiedMenu.dll $contents -Force
+          Copy-Item artifacts/menu/BricsCadUnifiedMenu.deps.json $contents -Force -ErrorAction SilentlyContinue
+
+          $bricscadAssemblies = @(
+            "BrxMgd.dll", "TD_Mgd.dll", "TA_Mgd.dll", "TA_MgdArch.dll",
+            "TA_MgdStructure.dll", "Td_MgdBrep.dll", "TD_MgdDbConstraints.dll"
+          )
+          foreach ($name in $bricscadAssemblies) {
+            Get-ChildItem package -Recurse -Filter $name -ErrorAction SilentlyContinue | Remove-Item -Force
+          }
+
+          $version = "1.6.20"
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $version = $env:GITHUB_REF_NAME -replace "^bricscad-unified-menu-v", ""
+            if ($version -notmatch "^\d+\.\d+\.\d+$") { throw "Invalid release version tag: $env:GITHUB_REF_NAME" }
+          }
+
+          @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <ApplicationPackage SchemaVersion="1.0"
+            Name="BricsCAD HAG and CoPre360"
+            Description="Unified HAG Tools, CoPre360 and ribbon menu."
+            AppVersion="$version"
+            ProductCode="{B8ED6B62-96EF-4D45-8A98-6FA8DF8A8F71}"
+            UpgradeCode="{B8ED6B62-96EF-4D45-8A98-6FA8DF8A8F72}">
+            <CompanyDetails Name="Zumi Muhendislik" />
+            <RuntimeRequirements OS="Win64" Platform="BricsCAD" SeriesMin="V26.0" SeriesMax="V26.9" />
+            <Components Description="HAG Tools, CoPre360 and unified ribbon">
+              <ComponentEntry AppName="Unified HAG CoPre360 Menu"
+                ModuleName="./Contents/Win64/BricsCadUnifiedMenu.dll"
+                LoadOnAutoCADStartup="True" />
+            </Components>
+          </ApplicationPackage>
+          "@ | Set-Content "package/BricsCAD-HAG-CoPre360.bundle/PackageContents.xml" -Encoding UTF8
+
+          @'
+          BRICSCAD HAG & COPRE360 UNIFIED MENU
+          ====================================
+
+          Install the complete BricsCAD-HAG-CoPre360.bundle folder under:
+          %APPDATA%\Bricsys\ApplicationPlugins
+
+          For manual loading, use NETLOAD with Contents\Win64\BricsCadUnifiedMenu.dll.
+          Keep the companion DLLs and their dependencies in the same folder.
+          PDAL Noise runtime is a separate one-time download; see the repository README.
+          '@ | Set-Content "package/KURULUM_BIRLESIK_MENU.txt" -Encoding UTF8
+
+          $required = @(
+            "BricsCadHagV0461PureLas.dll", "BricsCadCoPre360.dll",
+            "BricsCadUnifiedMenu.dll", "SharpProj.dll",
+            "Microsoft.Data.Sqlite.dll", "proj.db", "e_sqlite3.dll"
+          )
+          foreach ($name in $required) {
+            if (-not (Test-Path "$contents/$name")) { throw "Required bundle file missing: $name" }
+          }
+          if (Test-Path "$contents/Runtime/PDAL-runtime-2.10.2.zip") {
+            throw "The separate PDAL runtime must not be included in the plugin bundle."
+          }
+          Get-ChildItem package -Recurse -File | Select-Object FullName,Length
+
+          $asset = "BricsCAD-HAG-CoPre360-Unified-Menu-v$version.zip"
+          Compress-Archive -Path package/* -DestinationPath $asset -Force
+          "RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload build package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BricsCAD-HAG-CoPre360-Unified-Menu
+          path: BricsCAD-HAG-CoPre360-Unified-Menu-v*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/bricscad-unified-menu-v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" "$env:RELEASE_ASSET" `
+            --title "BricsCAD HAG & CoPre360 Unified Menu v$env:RELEASE_VERSION" `
+            --notes "Built from the unified HAG, CoPre360 and menu sources in this repository. The PDAL runtime is distributed separately."

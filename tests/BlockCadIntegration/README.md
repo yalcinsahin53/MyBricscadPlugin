@@ -31,3 +31,5 @@ two hatch paths. These example-specific tests do not alter the source DWG.
 The same test creates, saves and reloads patterned block DWGs (ANSI31, ANSI32,
 ANSI33, ANSI34, ANSI37) and compares SVG segments against BricsCAD's exploded
 segments, including angle, scale, island clipping and nested block transforms.
+Set `BLOCK_SVG_BACKGROUND_SAMPLE` to the Dacasa DWG to verify patterned hatch
+background geometry, color and drawing order against BricsCAD's exploded data.

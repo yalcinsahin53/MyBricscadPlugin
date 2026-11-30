@@ -86,7 +86,8 @@ filled solids, points, nested blocks and planar SOLID and patterned hatches are 
 Hatch islands follow Normal, Outer and Ignore styles. Curves are approximated
 with line segments. Stroke width and point size are standardized; CAD line
 weights, entity dash patterns, transparency and PDMODE point symbols are not preserved.
-Patterned hatches are expanded using BricsCAD's calculated, clipped line segments;
+Patterned hatches are expanded using BricsCAD's calculated, clipped line segments
+and background solid geometry with its own color;
 the exporter rejects empty, unsupported or over-100,000-segment patterns. Hatch
 line widths are standardized with other SVG strokes. 3D geometry, text, attributes, gradient
 hatches, external references, and width-bearing polylines

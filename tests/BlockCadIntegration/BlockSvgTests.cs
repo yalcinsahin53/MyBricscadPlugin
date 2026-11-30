@@ -71,6 +71,12 @@ public sealed class BlockSvgTests
             message += "\nPASS: solid hatch Normal, Outer and Ignore nested boundary output.";
             TestPatterns(folder);
             message += "\nPASS: ANSI31, ANSI32, ANSI33, ANSI34 and ANSI37 pattern geometry survives DWG roundtrip.";
+            string? backgroundSample = Environment.GetEnvironmentVariable("BLOCK_SVG_BACKGROUND_SAMPLE");
+            if (!string.IsNullOrWhiteSpace(backgroundSample))
+            {
+                TestPatternBackground(backgroundSample, folder);
+                message += "\nPASS: patterned hatch with background fill preserves geometry, color and order.";
+            }
             string? hatchSample = Environment.GetEnvironmentVariable("BLOCK_SVG_HATCH_SAMPLE");
             if (!string.IsNullOrWhiteSpace(hatchSample))
             {
@@ -260,6 +266,54 @@ public sealed class BlockSvgTests
             }
             savedTr.Commit();
         }
+    }
+
+    private static void TestPatternBackground(string input, string folder)
+    {
+        using var db = new Database(false, true);
+        db.ReadDwgFile(input, FileOpenMode.OpenForReadAndAllShare, false, "");
+        using var tr = db.TransactionManager.StartTransaction();
+        var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        Check(table.Has("Dacasa"), "Dacasa block missing");
+        var block = (BlockTableRecord)tr.GetObject(table["Dacasa"], OpenMode.ForRead);
+        var hatch = block.Cast<ObjectId>().Select(id => tr.GetObject(id, OpenMode.ForRead)).OfType<Hatch>().Single();
+        var objects = new DBObjectCollection();
+        try
+        {
+            hatch.Explode(objects);
+            var solids = objects.Cast<DBObject>().OfType<Solid>().ToArray();
+            Check(solids.Length > 0 && objects.Cast<DBObject>().Any(o => o is Line), "Background or pattern is missing");
+            string output = Path.Combine(folder, "Dacasa.svg");
+            BlockSvgWriter.Write(db, tr, block.ObjectId, output);
+            XNamespace ns = "http://www.w3.org/2000/svg";
+            var paths = XDocument.Load(output).Root!.Elements(ns + "path").ToArray();
+            var firstColor = solids[0].Color.ColorValue;
+            string firstFill = $"rgb({firstColor.R},{firstColor.G},{firstColor.B})";
+            int position = Array.FindIndex(paths, p => p.Attribute("fill")?.Value == firstFill);
+            Check(position > 0, "Pattern background path missing");
+            foreach (DBObject entity in objects)
+            {
+                if (entity is Solid solid)
+                {
+                    var c = solid.Color.ColorValue;
+                    string color = $"rgb({c.R},{c.G},{c.B})";
+                    string Num(double n) => n.ToString("G17", System.Globalization.CultureInfo.InvariantCulture);
+                    string d = string.Join(" ", new short[] { 0, 1, 3, 2 }.Select((i, j) =>
+                    {
+                        var p = solid.GetPointAt(i);
+                        return $"{(j == 0 ? "M" : "L")} {Num(p.X)} {Num(-p.Y)}";
+                    })) + " Z";
+                    Check(paths[position].Attribute("fill")?.Value == color &&
+                        paths[position].Attribute("d")?.Value == d, "Background color or geometry changed");
+                }
+                else if (entity is Line)
+                    Check(paths[position].Attribute("fill")?.Value == "none", "Pattern line order changed");
+                else throw new InvalidOperationException("Unexpected test pattern entity: " + entity.GetType().Name);
+                position++;
+            }
+        }
+        finally { foreach (DBObject obj in objects) obj.Dispose(); objects.Dispose(); }
+        tr.Commit();
     }
 
     private static void Check(bool value, string message)

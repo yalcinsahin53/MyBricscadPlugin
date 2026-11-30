@@ -120,7 +120,7 @@ internal static class BlockSvgWriter
                     {
                         hatches.Add(strokes.Count, new HatchFill(loops, "none"));
                         strokes.Add(new Stroke(new List<Point3d>(), "none"));
-                        CollectPattern(hatch, transform, rgb, strokes);
+                        CollectPattern(hatch, transform, rgb, layer.Color, strokes);
                     }
                 }
                 else if (entity is Solid solid)
@@ -207,7 +207,7 @@ internal static class BlockSvgWriter
         }).ToList();
     }
 
-    private static void CollectPattern(Hatch hatch, Matrix3d transform, string color, List<Stroke> strokes)
+    private static void CollectPattern(Hatch hatch, Matrix3d transform, string color, Teigha.Colors.Color layerColor, List<Stroke> strokes)
     {
         const int maxSegments = 100000;
         int count = hatch.NumberOfHatchLines;
@@ -230,6 +230,13 @@ internal static class BlockSvgWriter
                     }, color));
                 else if (item is DBPoint point)
                     strokes.Add(new Stroke(new List<Point3d> { point.Position.TransformBy(transform) }, color));
+                else if (item is Solid solid)
+                {
+                    var solidColor = solid.Color;
+                    string fill = solidColor.IsByBlock ? color : Rgb(solidColor.IsByLayer ? layerColor : solidColor);
+                    var points = new short[] { 0, 1, 3, 2 }.Select(i => solid.GetPointAt(i).TransformBy(transform)).ToList();
+                    strokes.Add(new Stroke(points, fill, true));
+                }
                 else
                     throw new InvalidOperationException($"Desteklenmeyen hatch desen nesnesi: {item.GetType().Name}.");
             }

@@ -75,6 +75,20 @@ anonymous, external reference, array, attributed and non-zero definition-origin
 cases are skipped with an explanation. Test on a backup in BricsCAD before
 using on production drawings.
 
+**SVG Oluştur** (`BLOKSVGOLUSTUR`) converts named block definitions in DWGs
+from one folder to individual SVG files in another; if a DWG has no named
+blocks, its model space is used instead. Existing SVG files are not overwritten.
+Source RGB colors and XY geometry proportions are retained. The SVG viewBox
+uses drawing coordinates and `data-dwg-units` records DWG units; QGIS controls
+the physical symbol size. Colors are fixed RGB values, not QGIS `param(...)`
+color controls. Lines, circles, arcs, ellipses, splines, zero-width polylines,
+filled solids, points, and nested blocks are supported. Curves are approximated
+with line segments. Stroke width and point size are standardized; CAD line
+weights, dash patterns, transparency and PDMODE point symbols are not preserved. 3D geometry,
+text, attributes, hatches, external references, and width-bearing polylines
+are not supported: affected SVGs are skipped and reported, not partially
+written. Other unsupported entity types are likewise reported.
+
 When selected together, classification runs Noise first, then HAG, Building,
 Low Vegetation and High Vegetation. Existing and newly detected LAS class 7
 points are excluded from the other classifiers and their ground/neighborhood

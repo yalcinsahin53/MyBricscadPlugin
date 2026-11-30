@@ -167,6 +167,12 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
                 "Seçilen blokların ortak tanımlarında merkezi geometriye göre düzenler.",
                 "BLOKMERKEZDUZENLE",
                 IconKind.BlockCenter));
+            blockRow.Items.Add(CreateButton(
+                "BLOCK_SVG_BTN",
+                "SVG Oluştur",
+                "DWG klasöründeki blokları QGIS uyumlu SVG dosyalarına dönüştürür.",
+                "BLOKSVGOLUSTUR",
+                IconKind.BlockExport));
             blockPanelSource.Items.Add(blockRow);
 
             var navigationPanelSource = new RibbonPanelSource

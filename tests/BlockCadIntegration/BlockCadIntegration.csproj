@@ -11,5 +11,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockDrawingWriter.cs" Link="BlockDrawingWriter.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgWriter.cs" Link="BlockSvgWriter.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgFileNames.cs" Link="BlockSvgFileNames.cs" />
   </ItemGroup>
 </Project>

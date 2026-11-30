@@ -4,7 +4,7 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.24
+**Yerel ürün sürümü:** 1.6.25
 
 **Temel kaynak commit'i:** `21ac88062c7f042d2993bebb9ceb738d8607d6eb`;
 blok işlemleri ve bu rehber hazırlanma tarihinde bu temel commit'ten sonra eklenmiştir.
@@ -94,6 +94,7 @@ otorite kabul etmeyin. Bu rehber, güncel kaynak ve ana README kullanılmalıdı
 | [`LayerLabelCommands.cs`](src/BricsCAD_UnifiedMenu/LayerLabelCommands.cs) | Seçilen CAD vektörlerine katman adı etiketi. |
 | [`BlockExportCommands.cs`](src/BricsCAD_UnifiedMenu/BlockExportCommands.cs), [`BlockDrawingWriter.cs`](src/BricsCAD_UnifiedMenu/BlockDrawingWriter.cs), [`BlockExportFileNames.cs`](src/BricsCAD_UnifiedMenu/BlockExportFileNames.cs) | Seçili blok tanımını ve blok referansını ayrı DWG dosyasına aktarma ve güvenli dosya adı belirleme. |
 | [`BlockCenterCommands.cs`](src/BricsCAD_UnifiedMenu/BlockCenterCommands.cs), [`BlockCenterPolicy.cs`](src/BricsCAD_UnifiedMenu/BlockCenterPolicy.cs) | Blok tanımlarının merkezini düzenleme, ortak kullanımları yerinde koruma ve seçim politikası. |
+| [`BlockSvgCommands.cs`](src/BricsCAD_UnifiedMenu/BlockSvgCommands.cs), [`BlockSvgWriter.cs`](src/BricsCAD_UnifiedMenu/BlockSvgWriter.cs), [`BlockSvgFileNames.cs`](src/BricsCAD_UnifiedMenu/BlockSvgFileNames.cs) | DWG klasöründen blok tanımı veya model alanını SVG'ye dönüştürme ve dosya çakışmalarını önleme. |
 | [`CursorOrbitController.cs`](src/BricsCAD_UnifiedMenu/CursorOrbitController.cs) | İmleç altındaki noktayı merkez alan 3B orbit kontrolü. |
 
 Komut köprüsü önemlidir: Ana menü DLL'i `NETLOAD` edildiğinde kullanıcı
@@ -315,8 +316,8 @@ kişisel verileri de depoya eklemeyin.
 
 1. Yeni bir geliştirme/test paketi hazırlamadan önce
    [`BricsCadUnifiedMenu.csproj`](src/BricsCAD_UnifiedMenu/BricsCadUnifiedMenu.csproj)
-   içindeki `Version` değerini artırın. Yerel 1.6.24'ten sonraki örnek
-   `1.6.25`'tir; önce gerçek güncel sürümü kontrol edin.
+   içindeki `Version` değerini artırın. Yerel 1.6.25'ten sonraki örnek
+   `1.6.26`'dır; önce gerçek güncel sürümü kontrol edin.
 2. `FileVersion` bu değerden `$(Version).0` olarak türetilir. CI ZIP adı ve
    `PackageContents.xml` `AppVersion` değerini de proje sürümünden alır.
 3. **Otomatik artış yoktur:** aynı commit'i yeniden çalıştırmak aynı ürün
@@ -445,6 +446,11 @@ Bu bölüm gelecekte değişebilir; tarihleri ve commit'leri kontrol edin:
 - 1.6.23 çalışması: Blok Merkezi Düzenle; BricsCAD içinde manuel test edilmedi.
 - 1.6.24 çalışması: DWG dışa aktarma artık model alanında blok referansı içerir;
   BricsCAD V26 üzerinde sentetik ve gerçek çizimde beş blok tanımı ile test edildi.
+- 1.6.25 çalışması: `BLOKSVGOLUSTUR` DWG klasöründen SVG üretir; kapsam,
+  yaklaşık çizgi gösterimi ve desteklenmeyen nesneler ana README'de açıklanır.
+  CAD içi `BLOCKSVGTEST` sentetik örnek ve isteğe bağlı DWG klasörüyle çalışır.
+  Sabit RGB, QGIS SVG önbelleğiyle test edilmiştir; QGIS parametreli renk
+  kontrolleri kullanılmaz.
 - [1.6.21 GitHub Actions çalışması](https://github.com/yalcinsahin53/MyBricscadPlugin/actions/runs/46417403811):
   derleme ve CI LAS/HAG testleri başarılı. Bu bir **test artifact'i**, otomatik
   olarak kalıcı Release değil.

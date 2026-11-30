@@ -30,6 +30,12 @@ try
     File.WriteAllText(temporary, "new unique block");
     result = BlockExportFileNames.MoveWithoutOverwrite(temporary, root, "Sandalye");
     Check(Path.GetFileName(result) == "Sandalye.dwg", "Unique block should keep its name");
+    File.WriteAllText(Path.Combine(root, "Kapı.svg"), "existing SVG");
+    File.WriteAllText(temporary, "new SVG");
+    result = BlockSvgFileNames.MoveWithoutOverwrite(temporary, root, "Kapı");
+    Check(Path.GetFileName(result) == "Kapı_1.svg", "Existing SVG must be numbered");
+    Check(File.ReadAllText(Path.Combine(root, "Kapı.svg")) == "existing SVG", "Existing SVG must remain untouched");
+    Check(File.ReadAllText(result) == "new SVG", "New SVG must be moved");
 }
 finally
 {

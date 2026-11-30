@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockExportFileNames.cs" Link="BlockExportFileNames.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockCenterPolicy.cs" Link="BlockCenterPolicy.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgFileNames.cs" Link="BlockSvgFileNames.cs" />
   </ItemGroup>
 </Project>

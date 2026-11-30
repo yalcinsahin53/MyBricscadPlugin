@@ -15,3 +15,10 @@ process. It does not automate the selection or folder dialogs.
 The test checks a newly created DWG for a named model-space block reference,
 nested block, block origin, drawing units and default attribute value. This
 does not validate dynamic block behavior or selected-instance attribute values.
+
+The `BLOCKSVGTEST` command tests SVG RGB, nested transforms, solid fill, units,
+viewBox and rejection of 3D geometry. Set `BLOCK_SVG_SAMPLES` to an optional
+DWG folder to report sample conversion successes and failures; generated files
+and `svg-result.txt` go into `BLOCK_CAD_TEST_OUTPUT`. The sample test exercises
+the writer directly, not the ribbon or interactive folder dialogs. QGIS
+rendering is a separate manual integration check.

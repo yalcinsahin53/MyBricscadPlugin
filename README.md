@@ -2,6 +2,9 @@
 
 Unified BricsCAD V26 plugin source for HAG Tools, CoPre360, and the HAG & CoPre360 ribbon menu.
 
+For the Turkish developer and AI handoff guide, see
+[GELISTIRICI_DEVIR_REHBERI.md](GELISTIRICI_DEVIR_REHBERI.md).
+
 ## Repository layout
 
 - `src/BricsCAD_HAG_Tools/` — point-cloud HAG and classification tools.
@@ -51,6 +54,23 @@ The large `PDAL-runtime-2.10.2.zip` is intentionally not stored in this reposito
 For manual loading, run `NETLOAD` and select `Contents\Win64\BricsCadUnifiedMenu.dll`. Keep all files in `Contents\Win64` together; the unified menu loads the HAG and CoPre360 companion assemblies from that folder.
 
 The main ribbon commands include HAG classification, CoPre360, layer maintenance, layer labels, and cursor-centered 3D orbit. Noise classification is available in the classification window.
+
+The **Blok İşlemleri** ribbon button (`BLOKLARIDISAAKTAR`) exports selected
+block definitions as separate DWG files in a chosen folder. Repeated
+references to the same definition produce one file; existing files are never
+overwritten and receive numbered alternatives such as `_1`. Dynamic blocks
+use their original definition, not the selected reference's dynamic state or
+attribute values. External references and names invalid as Windows file names
+are reported rather than exported.
+
+**Blok Merkezi Düzenle** (`BLOKMERKEZDUZENLE`) adjusts selected block
+definitions either only when the insertion point is outside the block's local
+geometry bounding box, or for all selected definitions. The target is the
+center of that axis-aligned 3D box. Other instances of the same definition are
+updated too, while their geometry is intended to remain in place. Dynamic,
+anonymous, external reference, array, attributed and non-zero definition-origin
+cases are skipped with an explanation. Test on a backup in BricsCAD before
+using on production drawings.
 
 When selected together, classification runs Noise first, then HAG, Building,
 Low Vegetation and High Vegetation. Existing and newly detected LAS class 7

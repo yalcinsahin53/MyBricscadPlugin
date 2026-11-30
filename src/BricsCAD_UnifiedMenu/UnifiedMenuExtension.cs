@@ -148,6 +148,27 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
                 IconKind.Label));
             editingPanelSource.Items.Add(editingRow);
 
+            var blockPanelSource = new RibbonPanelSource
+            {
+                Id = "BLOCK_UNIFIED_PANEL_SOURCE",
+                Name = "Blok İşlemleri",
+                Title = "Blok İşlemleri"
+            };
+            var blockRow = new RibbonRowPanel();
+            blockRow.Items.Add(CreateButton(
+                "BLOCK_EXPORT_BTN",
+                "Blok İşlemleri",
+                "Seçilen blok tanımlarını adlarına göre ayrı DWG dosyalarına kaydeder.",
+                "BLOKLARIDISAAKTAR",
+                IconKind.BlockExport));
+            blockRow.Items.Add(CreateButton(
+                "BLOCK_CENTER_BTN",
+                "Blok Merkezi Düzenle",
+                "Seçilen blokların ortak tanımlarında merkezi geometriye göre düzenler.",
+                "BLOKMERKEZDUZENLE",
+                IconKind.BlockCenter));
+            blockPanelSource.Items.Add(blockRow);
+
             var navigationPanelSource = new RibbonPanelSource
             {
                 Id = "NAVIGATION_UNIFIED_PANEL_SOURCE",
@@ -174,6 +195,7 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
             tab.Panels.Add(new RibbonPanel { Source = classifyPanelSource });
             tab.Panels.Add(new RibbonPanel { Source = coprePanelSource });
             tab.Panels.Add(new RibbonPanel { Source = editingPanelSource });
+            tab.Panels.Add(new RibbonPanel { Source = blockPanelSource });
             tab.Panels.Add(new RibbonPanel { Source = navigationPanelSource });
             ribbon.Tabs.Add(tab);
             UpdateOrbitButtonState(CursorOrbitController.Enabled);
@@ -257,7 +279,7 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
 
     }
 
-    private enum IconKind { HagTools, Information, CoPre360, LayerCleanup, Label, Orbit }
+    private enum IconKind { HagTools, Information, CoPre360, LayerCleanup, Label, Orbit, BlockExport, BlockCenter }
 
     private static class IconFactory
     {
@@ -319,6 +341,25 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
                 group.Children.Add(new GeometryDrawing(null, labelPen,
                     Geometry.Parse($"M {size * .22},{size * .30} L {size * .78},{size * .30} M {size * .22},{size * .50} L {size * .68},{size * .50} M {size * .22},{size * .70} L {size * .58},{size * .70}")));
                 AddRect(group, size * .68, size * .58, size * .13, size * .20, Color.FromRgb(231, 111, 81));
+            }
+            else if (kind == IconKind.BlockExport)
+            {
+                var blockPen = new Pen(new SolidColorBrush(Color.FromRgb(45, 83, 120)), Math.Max(1, size / 22));
+                group.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(93, 173, 226)), blockPen,
+                    Geometry.Parse($"M {size * .20},{size * .30} L {size * .48},{size * .17} L {size * .76},{size * .30} L {size * .48},{size * .43} Z")));
+                group.Children.Add(new GeometryDrawing(null, blockPen,
+                    Geometry.Parse($"M {size * .20},{size * .30} L {size * .20},{size * .57} L {size * .48},{size * .72} L {size * .76},{size * .57} L {size * .76},{size * .30} M {size * .48},{size * .43} L {size * .48},{size * .72}")));
+                group.Children.Add(new GeometryDrawing(null, new Pen(Brushes.DarkOrange, Math.Max(1.5, size / 14)),
+                    Geometry.Parse($"M {size * .58},{size * .77} L {size * .82},{size * .77} M {size * .73},{size * .68} L {size * .82},{size * .77} L {size * .73},{size * .86}")));
+            }
+            else if (kind == IconKind.BlockCenter)
+            {
+                var pen = new Pen(new SolidColorBrush(Color.FromRgb(45, 83, 120)), Math.Max(1, size / 22));
+                group.Children.Add(new GeometryDrawing(null, pen,
+                    new RectangleGeometry(new Rect(size * .20, size * .20, size * .60, size * .60))));
+                group.Children.Add(new GeometryDrawing(null, pen,
+                    Geometry.Parse($"M {size * .50},{size * .30} L {size * .50},{size * .70} M {size * .30},{size * .50} L {size * .70},{size * .50}")));
+                AddEllipse(group, size * .44, size * .44, size * .12, size * .12, Color.FromRgb(231, 111, 81));
             }
             else
             {

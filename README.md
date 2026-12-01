@@ -75,6 +75,24 @@ anonymous, external reference, array, attributed and non-zero definition-origin
 cases are skipped with an explanation. Test on a backup in BricsCAD before
 using on production drawings.
 
+**Düzenleme Araçları → Tabloyu Excel Kaydet** (`TABLOYUEXCELKAYDET`) exports
+one or more tables as separate `.xlsx` files without requiring Excel to be
+installed. Choose the output folder, then select opposite outer corners of
+each table; press Enter when finished. Filenames use the first table text and
+receive numbered suffixes when necessary; existing files are never overwritten.
+Cells and rectangular merged regions are reconstructed from connected,
+horizontal/vertical lines and straight polylines. Visible top-level TEXT and
+MTEXT are exported as text, including numeric-looking values. Symbols,
+images, hatch artwork and all content inside blocks are not exported. The
+source drawing is not changed.
+
+The table must have a closed outer frame, be parallel to the WCS XY axes, and
+contain text positioned inside its cells. Use WCS and select exactly one whole
+table per pair of corners. Native CAD TABLE entities, nested table geometry,
+rotated text and non-rectangular merges are not supported. An unsupported or
+ambiguous table is reported and skipped; inspect the resulting spreadsheet
+before relying on it. Text styling is not reproduced.
+
 **Hatch İşlemleri → SVG Oluştur** (`HATCHSVGOLUSTUR`) exports each selected
 top-level hatch entity as a separate SVG tile, named after its layer. Duplicate
 names receive numbered suffixes; existing files are not overwritten. The

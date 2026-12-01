@@ -18,5 +18,9 @@
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgTextOptions.cs" Link="BlockSvgTextOptions.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgTextDialog.cs" Link="BlockSvgTextDialog.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgFileNames.cs" Link="BlockSvgFileNames.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableGrid.cs" Link="TableGrid.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableExcelWriter.cs" Link="TableExcelWriter.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableCadReader.cs" Link="TableCadReader.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableTextDecoder.cs" Link="TableTextDecoder.cs" />
   </ItemGroup>
 </Project>

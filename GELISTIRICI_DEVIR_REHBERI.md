@@ -4,7 +4,14 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.36 (test sürümü)
+**Yerel ürün sürümü:** 1.6.37 (test sürümü)
+
+**Tabloyu Excel Kaydet:** `TABLOYUEXCELKAYDET` iki karşı köşeyle seçilen
+bağlı yatay/düşey çizgilerden hücre ve dikdörtgen birleşimleri çıkarır.
+Üst seviye TEXT/MTEXT hücrelere metin olarak kaydedilir; sayı gibi görünenler
+de metindir. Bloklar, semboller ve görüntüler aktarılmaz. Ayrı `.xlsx`
+dosyaları üzerine yazılmadan kaydedilir. Döndürülmüş çizim, yerel CAD TABLE
+nesneleri, blok içi tablo ve dönük metinler desteklenmez.
 
 **Hatch SVG karosu:** Hatch İşlemleri panelindeki SVG Oluştur, seçilen her
 hatch'i kaynak çizimi değiştirmeden layer adıyla ayrı SVG karosuna dönüştürür.

@@ -9,5 +9,8 @@
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockExportFileNames.cs" Link="BlockExportFileNames.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockCenterPolicy.cs" Link="BlockCenterPolicy.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgFileNames.cs" Link="BlockSvgFileNames.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableGrid.cs" Link="TableGrid.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableExcelWriter.cs" Link="TableExcelWriter.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableTextDecoder.cs" Link="TableTextDecoder.cs" />
   </ItemGroup>
 </Project>

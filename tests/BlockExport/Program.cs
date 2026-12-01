@@ -1,4 +1,43 @@
 using BricsCadUnifiedMenu;
+using System.IO.Compression;
+using System.Xml.Linq;
+
+var tableLines = new List<TableLine>
+{
+    new(0,0,30,0), new(0,10,30,10), new(0,20,30,20), new(0,30,30,30),
+    new(0,0,0,30), new(30,0,30,30), new(10,0,10,20), new(20,0,20,20),
+    new(1,1,4,1), new(1,4,4,4), new(1,1,1,4), new(4,1,4,4)
+};
+var tableGrid = TableGridBuilder.Build(tableLines, new[] { new TableText(2,25,"BAŞLIK"), new TableText(12,5,"=1+1") });
+Check(tableGrid.Cells.Any(c => c.Row == 0 && c.ColumnSpan == 3 && c.Text == "BAŞLIK"), "Merged title missing.");
+Check(tableGrid.X.Length == 4 && tableGrid.Y.Length == 4, "Decorative geometry affected grid.");
+var incompleteGrid = tableLines.Where(l => !(l.Y1 == 0 && l.Y2 == 0)).ToList();
+bool rejected = false;
+try { TableGridBuilder.Build(incompleteGrid, Array.Empty<TableText>()); }
+catch (InvalidOperationException) { rejected = true; }
+Check(rejected, "Incomplete outer frame must be rejected even when the last row is empty.");
+var partialGrid = tableLines.Where(l => !(l.X1 == 10 && l.X2 == 10)).ToList();
+partialGrid.Add(new TableLine(10, 0, 10, 5));
+rejected = false;
+try { TableGridBuilder.Build(partialGrid, Array.Empty<TableText>()); }
+catch (InvalidOperationException) { rejected = true; }
+Check(rejected, "A partial cell boundary must be rejected.");
+Check(TableTextDecoder.Decode("{\\H1.2x;GÖVDE\\PÇEVRESİ} %%C", true) == "GÖVDE\nÇEVRESİ Ø",
+    "MText line or symbol decoding failed.");
+string xlsxPath = Path.Combine(Path.GetTempPath(), "table-test-" + Guid.NewGuid().ToString("N") + ".xlsx");
+try
+{
+    TableExcelWriter.Write(tableGrid, xlsxPath);
+    using var archive = ZipFile.OpenRead(xlsxPath);
+    var entry = archive.GetEntry("xl/worksheets/sheet1.xml") ?? throw new Exception("Worksheet missing.");
+    using var input = entry.Open();
+    var sheet = XDocument.Load(input);
+    XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    Check(sheet.Descendants(ns + "mergeCell").Any(c => (string?)c.Attribute("ref") == "A1:C1"), "Excel merged range missing.");
+    Check(sheet.Descendants(ns + "c").Any(c => (string?)c.Attribute("r") == "B3" &&
+        (string?)c.Attribute("t") == "inlineStr" && c.Value == "=1+1"), "Excel text must not be a formula.");
+}
+finally { if (File.Exists(xlsxPath)) File.Delete(xlsxPath); }
 
 foreach (string name in new[] { "Kapı", "Blok 1", "CONVEYOR", "Rögar" })
     Check(BlockExportFileNames.IsValidBlockName(name), $"Valid name rejected: {name}");
@@ -42,7 +81,7 @@ finally
     foreach (string file in Directory.GetFiles(root)) File.Delete(file);
     Directory.Delete(root);
 }
-Console.WriteLine("PASS: Block export file naming and block-center selection policy.");
+Console.WriteLine("PASS: Table Excel, block export file naming and block-center selection policy.");
 
 static void Check(bool condition, string message)
 {

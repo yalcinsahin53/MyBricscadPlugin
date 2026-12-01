@@ -32,11 +32,11 @@ jobs:
           dotnet run --project tests/LasCompatibility/LasCompatibility.csproj -c Release -- "$env:RUNNER_TEMP/las-compat-fixtures"
           if ($LASTEXITCODE -ne 0) { throw "LAS classification tests failed." }
 
-      - name: Test block policies and file names
+      - name: Test table Excel, block policies and file names
         shell: pwsh
         run: |
           dotnet run --project tests/BlockExport/BlockExport.csproj -c Release
-          if ($LASTEXITCODE -ne 0) { throw "Block export file-name tests failed." }
+          if ($LASTEXITCODE -ne 0) { throw "Table Excel or block export tests failed." }
 
       - name: Publish HAG Tools
         shell: pwsh

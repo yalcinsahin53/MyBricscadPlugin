@@ -1,5 +1,13 @@
 # Block DWG integration test
 
+`TABLEEXCELTEST` checks synthetic grid reconstruction, merged cells, literal
+text, disconnected decorative geometry and incomplete boundaries. Set
+`TABLE_EXCEL_SAMPLE` to the 2013 sample drawing to test the bamboo, shrub and
+groundcover tables; inspect `table-excel-result.txt` for `PASS`. Run
+`verify_table_excel.py --output-dir <folder>` with Python and `openpyxl` to
+independently check the resulting spreadsheets. The tests do not automate the
+interactive corner or folder selection.
+
 This test requires an installed BricsCAD V26 and runs in a separate BricsCAD
 process. It does not automate the selection or folder dialogs.
 

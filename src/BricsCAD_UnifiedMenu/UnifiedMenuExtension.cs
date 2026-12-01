@@ -146,6 +146,10 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
                 "Secilen vektorlerin layer adini Arial metni olarak uygun konuma yerlestirir.",
                 "ETIKETOLUSTUR",
                 IconKind.Label));
+            editingRow.Items.Add(CreateButton(
+                "EDITING_TABLE_EXCEL_BTN", "Tabloyu Excel Kaydet",
+                "İki köşeyle seçilen çizgi ve metin tablolarını Excel dosyalarına kaydeder.",
+                "TABLOYUEXCELKAYDET", IconKind.BlockExport));
             editingPanelSource.Items.Add(editingRow);
 
             var blockPanelSource = new RibbonPanelSource

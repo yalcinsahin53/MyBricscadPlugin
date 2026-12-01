@@ -75,6 +75,23 @@ anonymous, external reference, array, attributed and non-zero definition-origin
 cases are skipped with an explanation. Test on a backup in BricsCAD before
 using on production drawings.
 
+**Hatch İşlemleri → SVG Oluştur** (`HATCHSVGOLUSTUR`) exports each selected
+top-level hatch entity as a separate SVG tile, named after its layer. Duplicate
+names receive numbered suffixes; existing files are not overwritten. The
+source drawing is not changed. The hatch boundary and islands do not become
+the polygon boundary: QGIS clips and repeats the tile inside the target polygon.
+Use QGIS's polygon **SVG fill** symbol layer and adjust its pattern width and
+rotation as needed. Colors are fixed RGB; CAD line weight and transparency
+are not preserved. Pattern tiles use the hatch's CAD-evaluated line and
+background geometry, with a rectangular period calculated from line spacing
+and dashes. If no sufficiently accurate period is found within the bounded
+search, an approximate tile is created and reported; seams may be visible.
+Gradient tiles use the block export's gradient approximations and warnings,
+and an additional warning explains that the gradient repeats per tile rather
+than spanning the polygon once. Dense patterns, invalid data and unsupported
+gradient geometry are reported rather than silently omitted. Nested hatch
+entities inside blocks are not directly selectable by this command.
+
 **SVG Oluştur** (`BLOKSVGOLUSTUR`) converts named block definitions in DWGs
 from one folder to individual SVG files in another; if a DWG has no named
 blocks, its model space is used instead. Existing SVG files are not overwritten.

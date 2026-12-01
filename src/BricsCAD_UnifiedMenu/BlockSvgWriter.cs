@@ -8,7 +8,7 @@ namespace BricsCadUnifiedMenu;
 internal static class BlockSvgWriter
 {
     private sealed record Stroke(List<Point3d> Points, string Color, bool Filled = false, bool ApproximateWidePolyline = false);
-    private sealed record GradientFill(Point3d Start, Point3d End, Point3d Origin, Point3d XAxis, Point3d YAxis,
+    internal sealed record GradientFill(Point3d Start, Point3d End, Point3d Origin, Point3d XAxis, Point3d YAxis,
         List<string> Colors, bool Radial = false, double Radius = 0, string? Approximation = null);
     private sealed record HatchFill(List<List<Point3d>> Loops, string Color, GradientFill? Gradient = null);
     private sealed record SvgText(string Value, string Color, string Font, double Height, string Anchor,
@@ -16,7 +16,7 @@ internal static class BlockSvgWriter
     private sealed record WideSegment(List<Point3d> Left, List<Point3d> Right, bool HasWidth);
 
     public static IReadOnlyList<string> Write(Database database, Transaction transaction, ObjectId recordId, string path,
-        BlockSvgTextOptions? textOptions = null)
+        BlockSvgTextOptions? textOptions = null, Extents3d? tileBounds = null, GradientFill? tileGradient = null)
     {
         var strokes = new List<Stroke>();
         var hatches = new Dictionary<int, HatchFill>();
@@ -24,7 +24,7 @@ internal static class BlockSvgWriter
         var stack = new HashSet<ObjectId>();
         var layerTable = (LayerTable)transaction.GetObject(database.LayerTableId, OpenMode.ForRead);
         Collect(transaction, recordId, Matrix3d.Identity, layerTable["0"], "rgb(0,0,0)", stack, strokes, hatches,
-            texts, textOptions ?? BlockSvgTextOptions.None, null);
+            texts, textOptions ?? BlockSvgTextOptions.None, null, tileGradient);
         if (strokes.Count == 0) throw new InvalidOperationException("Görünür ve desteklenen geometri bulunamadı.");
 
         var points = strokes.SelectMany(s => s.Points).Concat(hatches.Values.SelectMany(h => h.Loops.SelectMany(l => l)))
@@ -35,11 +35,19 @@ internal static class BlockSvgWriter
             throw new InvalidOperationException("3B veya XY düzlemine paralel olmayan geometri desteklenmiyor.");
         double minX = points.Min(p => p.X), maxX = points.Max(p => p.X);
         double minY = points.Min(p => p.Y), maxY = points.Max(p => p.Y);
+        if (tileBounds is Extents3d bounds)
+        {
+            minX = bounds.MinPoint.X; maxX = bounds.MaxPoint.X;
+            minY = bounds.MinPoint.Y; maxY = bounds.MaxPoint.Y;
+            if (!double.IsFinite(minX) || !double.IsFinite(maxX) || !double.IsFinite(minY) ||
+                !double.IsFinite(maxY) || maxX <= minX || maxY <= minY)
+                throw new InvalidOperationException("SVG karo sınırları geçersiz.");
+        }
         double size = Math.Max(maxX - minX, maxY - minY);
         if (!double.IsFinite(size) || size <= 1e-12)
             throw new InvalidOperationException("Geometri boyutları geçersiz veya sıfır.");
         double width = size * 0.004;
-        double margin = width;
+        double margin = tileBounds.HasValue ? 0 : width;
         double viewWidth = maxX - minX + margin * 2;
         double viewHeight = maxY - minY + margin * 2;
 
@@ -155,7 +163,8 @@ internal static class BlockSvgWriter
 
     private static void Collect(Transaction tr, ObjectId recordId, Matrix3d transform, ObjectId inheritedLayer,
         string inheritedColor, HashSet<ObjectId> stack, List<Stroke> strokes, Dictionary<int, HatchFill> hatches,
-        Dictionary<int, SvgText> texts, BlockSvgTextOptions options, HashSet<string>? overriddenTags)
+        Dictionary<int, SvgText> texts, BlockSvgTextOptions options, HashSet<string>? overriddenTags,
+        GradientFill? tileGradient = null)
     {
         if (!stack.Add(recordId)) throw new InvalidOperationException("İç içe bloklarda döngü bulundu.");
         try
@@ -234,7 +243,7 @@ internal static class BlockSvgWriter
                     var loops = ReadHatch(hatch, transform);
                     if (hatch.IsGradient)
                     {
-                        var gradient = ReadGradient(hatch, transform);
+                        var gradient = tileGradient ?? ReadGradient(hatch, transform);
                         hatches.Add(strokes.Count, new HatchFill(loops, rgb, gradient));
                         strokes.Add(new Stroke(new List<Point3d>(), rgb));
                     }
@@ -483,7 +492,7 @@ internal static class BlockSvgWriter
         strokes.Add(new Stroke(new List<Point3d>(), color));
     }
 
-    private static GradientFill ReadGradient(Hatch hatch, Matrix3d transform)
+    internal static GradientFill ReadGradient(Hatch hatch, Matrix3d transform)
     {
         string name = hatch.GradientName.ToUpperInvariant();
         if (!double.IsFinite(hatch.GradientAngle) || !float.IsFinite(hatch.GradientShift))

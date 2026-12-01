@@ -31,6 +31,24 @@ folder containing the seven named Amla, Ciau, Cili, Cisi, Fran, Frexj and Lain
 test drawings. This exercises the writer rather than the interactive dialog;
 check both the result file and QGIS rendering separately.
 
+The `HATCHSVGTILETEST` command covers solid, layer colors, line and dashed
+patterns, background color, rotated crosshatch, associated boundaries, gradient
+fallback, source preservation and rectangular tile generation. Set
+`HATCH_TILE_SAMPLE_DIR` to the directory containing the Cupe and Dacasa DWGs
+to additionally test real hatches. Inspect `hatch-tile-result.txt` for `PASS`.
+Run `compare_hatch_tiles.py --output-dir <folder>` in the QGIS Python
+environment to render generated SVGs as actual repeated polygon SVG fills and
+check repetition, colors and nonempty output. These tests do not automate the
+interactive selection/folder dialogs or the ribbon.
+
+Run `compare_hatch_sources.py --output-dir <folder>` in the same environment
+to compare repeated tiles to the original hatch SVGs for ANSI31, ANSI33,
+ANSI37 and the colored-background fixture. Both renderings normalize stroke
+width before comparing their line masks; their intersection-over-union must be
+at least 0.90. The rotated approximate fixture is reported without a minimum
+score. This checks these fixtures, not every possible CAD pattern or QGIS
+scale.
+
 Run `BLOCKSVGWIDETEST` in a new disposable drawing. It verifies wide polyline
 fills, legacy 2D entities, taper, arcs, corners, repeated vertices, unsupported
 3D thickness, nested nonuniform transformation, color and draw order. It also

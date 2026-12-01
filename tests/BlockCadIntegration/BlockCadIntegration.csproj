@@ -13,6 +13,8 @@
     </PackageReference>
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockDrawingWriter.cs" Link="BlockDrawingWriter.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgWriter.cs" Link="BlockSvgWriter.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\HatchSvgTileWriter.cs" Link="HatchSvgTileWriter.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\HatchTilePeriod.cs" Link="HatchTilePeriod.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgTextOptions.cs" Link="BlockSvgTextOptions.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgTextDialog.cs" Link="BlockSvgTextDialog.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgFileNames.cs" Link="BlockSvgFileNames.cs" />

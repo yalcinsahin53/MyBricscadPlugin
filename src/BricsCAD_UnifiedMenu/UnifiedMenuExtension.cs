@@ -175,6 +175,19 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
                 IconKind.BlockExport));
             blockPanelSource.Items.Add(blockRow);
 
+            var hatchPanelSource = new RibbonPanelSource
+            {
+                Id = "HATCH_UNIFIED_PANEL_SOURCE",
+                Name = "Hatch İşlemleri",
+                Title = "Hatch İşlemleri"
+            };
+            var hatchRow = new RibbonRowPanel();
+            hatchRow.Items.Add(CreateButton(
+                "HATCH_SVG_BTN", "SVG Oluştur",
+                "Seçilen hatch nesnelerinden QGIS dolgu SVG karoları oluşturur.",
+                "HATCHSVGOLUSTUR", IconKind.BlockExport));
+            hatchPanelSource.Items.Add(hatchRow);
+
             var navigationPanelSource = new RibbonPanelSource
             {
                 Id = "NAVIGATION_UNIFIED_PANEL_SOURCE",
@@ -202,6 +215,7 @@ public sealed class UnifiedMenuExtension : IExtensionApplication
             tab.Panels.Add(new RibbonPanel { Source = coprePanelSource });
             tab.Panels.Add(new RibbonPanel { Source = editingPanelSource });
             tab.Panels.Add(new RibbonPanel { Source = blockPanelSource });
+            tab.Panels.Add(new RibbonPanel { Source = hatchPanelSource });
             tab.Panels.Add(new RibbonPanel { Source = navigationPanelSource });
             ribbon.Tabs.Add(tab);
             UpdateOrbitButtonState(CursorOrbitController.Enabled);

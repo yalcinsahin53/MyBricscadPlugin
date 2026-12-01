@@ -16,7 +16,7 @@ def main():
     args = parser.parse_args()
     app = QgsApplication([], False)
     app.initQgis()
-    kinds = ["Solid", "ByLayer", "ANSI31", "ANSI33", "ANSI37", "Background",
+    kinds = ["Solid", "ByLayer", "ANSI31", "ANSI33", "ANSI37", "DOTGRID", "Background",
              "Rotated", "Associative", "LINEAR", "CYLINDER", "SPHERICAL", "ShiftedTriangle"]
     for name in ["real-Cupe", "real-Dacasa"]:
         if os.path.exists(os.path.join(args.output_dir, f"hatch-tile-{name}.svg")):

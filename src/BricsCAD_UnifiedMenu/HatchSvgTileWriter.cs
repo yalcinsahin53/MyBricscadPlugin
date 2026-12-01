@@ -68,7 +68,7 @@ internal static class HatchSvgTileWriter
         }
         using var transaction = scratch.TransactionManager.StartTransaction();
         var warnings = BlockSvgWriter.Write(scratch, transaction, modelId, path, tileBounds: bounds,
-            tileGradient: originalGradient).ToList();
+            tileGradient: originalGradient, qgisStrokeWidth: !solid && !gradient).ToList();
         if (gradient)
             warnings.Add("Gradyan her SVG karosunda yeniden başlar; poligon boyunca kesintisiz tek geçiş oluşturmaz.");
         else if (!solid && approximate)

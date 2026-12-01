@@ -49,6 +49,12 @@ at least 0.90. The rotated approximate fixture is reported without a minimum
 score. This checks these fixtures, not every possible CAD pattern or QGIS
 scale.
 
+Run `compare_hatch_stroke_width.py --output-dir <folder>` in QGIS Python to
+check the SVG fill widget's stroke-width control and measurable width changes
+for lines, dots, background and a real hatch. It also checks that changing the
+pattern width changes the repeated tile scale. The stroke parameter is
+QGIS-specific and is not guaranteed to render in generic SVG viewers.
+
 Run `BLOCKSVGWIDETEST` in a new disposable drawing. It verifies wide polyline
 fills, legacy 2D entities, taper, arcs, corners, repeated vertices, unsupported
 3D thickness, nested nonuniform transformation, color and draw order. It also

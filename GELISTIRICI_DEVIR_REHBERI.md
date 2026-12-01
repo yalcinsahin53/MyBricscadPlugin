@@ -4,7 +4,7 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.35 (test sürümü)
+**Yerel ürün sürümü:** 1.6.36 (test sürümü)
 
 **Hatch SVG karosu:** Hatch İşlemleri panelindeki SVG Oluştur, seçilen her
 hatch'i kaynak çizimi değiştirmeden layer adıyla ayrı SVG karosuna dönüştürür.
@@ -13,6 +13,11 @@ poligonun sınırı olarak kullanılmaz. Desen periyodu çizgi/açıklık verile
 hesaplanır; sınırlı aramada yaklaşık bulunanlar uyarılır. Gradyan her karoda
 yeniden başlar ve ayrıca uyarılır. Geçersiz veya çok yoğun desenler açıkça
 bildirilir. Komut blok içindeki hatch'i doğrudan seçmez.
+1.6.36'dan itibaren desen çizgileri ve noktaları QGIS SVG dolgu katmanında
+`Darbe genişliği` ile ayarlanabilir; `Desen genişliği` karo ölçeğini ayrı
+ayarlar. Parametre QGIS'e özgüdür; başka SVG görüntüleyicilerinde çizgiler
+görünmeyebilir. Solid ve gradyan karolarda ayarlanacak desen çizgisi yoktur.
+Eski SVG'lerin yeni seçenek için tekrar üretilmesi gerekir.
 
 **Polyline genişliği:** Düz ve değişken genişlikli 2B polyline segmentleri,
 yayları ve basit eski 2B polyline'lar SVG'ye dolu vektör geometri olarak

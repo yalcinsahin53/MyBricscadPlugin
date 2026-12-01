@@ -17,6 +17,7 @@ def load_svg(path):
     for element in root.iter():
         if "stroke-width" in element.attrib:
             element.set("stroke-width", "0.02")
+            element.attrib.pop("style", None)
     renderer = QSvgRenderer(QByteArray(ET.tostring(root)))
     if not renderer.isValid():
         raise RuntimeError(f"Invalid SVG: {path}")

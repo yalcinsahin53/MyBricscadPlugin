@@ -16,7 +16,8 @@ internal static class BlockSvgWriter
     private sealed record WideSegment(List<Point3d> Left, List<Point3d> Right, bool HasWidth);
 
     public static IReadOnlyList<string> Write(Database database, Transaction transaction, ObjectId recordId, string path,
-        BlockSvgTextOptions? textOptions = null, Extents3d? tileBounds = null, GradientFill? tileGradient = null)
+        BlockSvgTextOptions? textOptions = null, Extents3d? tileBounds = null, GradientFill? tileGradient = null,
+        bool qgisStrokeWidth = false)
     {
         var strokes = new List<Stroke>();
         var hatches = new Dictionary<int, HatchFill>();
@@ -131,13 +132,37 @@ internal static class BlockSvgWriter
                 writer.WriteEndElement();
                 continue;
             }
-            if (stroke.Points.Count == 1)
+            if (stroke.Points.Count == 1 || (qgisStrokeWidth && stroke.Points.Count == 2 &&
+                stroke.Points[0].DistanceTo(stroke.Points[1]) <= size * 1e-12))
             {
-                writer.WriteStartElement("circle", ns);
-                writer.WriteAttributeString("cx", Num(stroke.Points[0].X));
-                writer.WriteAttributeString("cy", Num(-stroke.Points[0].Y));
-                writer.WriteAttributeString("r", Num(width / 2));
-                writer.WriteAttributeString("fill", stroke.Color);
+                if (qgisStrokeWidth)
+                {
+                    var point = stroke.Points[0];
+                    double endX = point.X + width / 100;
+                    double endY = point.Y;
+                    if (endX == point.X)
+                    {
+                        endY = point.Y + width / 100;
+                        if (endY == point.Y)
+                            throw new InvalidOperationException("Hatch noktası koordinatları SVG karo boyutuna göre çok büyük.");
+                    }
+                    // Qt does not render a zero-length round-capped path.
+                    writer.WriteStartElement("path", ns);
+                    writer.WriteAttributeString("d", $"M {Num(point.X)} {Num(-point.Y)} L {Num(endX)} {Num(-endY)}");
+                    writer.WriteAttributeString("fill", "none");
+                    writer.WriteAttributeString("stroke", stroke.Color);
+                    writer.WriteAttributeString("stroke-width", Num(width));
+                    writer.WriteAttributeString("style", "stroke-width:param(outline-width) 0.2");
+                    writer.WriteAttributeString("stroke-linecap", "round");
+                }
+                else
+                {
+                    writer.WriteStartElement("circle", ns);
+                    writer.WriteAttributeString("cx", Num(stroke.Points[0].X));
+                    writer.WriteAttributeString("cy", Num(-stroke.Points[0].Y));
+                    writer.WriteAttributeString("r", Num(width / 2));
+                    writer.WriteAttributeString("fill", stroke.Color);
+                }
                 writer.WriteEndElement();
                 continue;
             }
@@ -146,7 +171,12 @@ internal static class BlockSvgWriter
             writer.WriteAttributeString("d", stroke.Filled ? data + " Z" : data);
             writer.WriteAttributeString("fill", stroke.Filled ? stroke.Color : "none");
             writer.WriteAttributeString("stroke", stroke.Filled ? "none" : stroke.Color);
-            if (!stroke.Filled) writer.WriteAttributeString("stroke-width", Num(width));
+            if (!stroke.Filled)
+            {
+                writer.WriteAttributeString("stroke-width", Num(width));
+                if (qgisStrokeWidth)
+                    writer.WriteAttributeString("style", "stroke-width:param(outline-width) 0.2");
+            }
             writer.WriteAttributeString("stroke-linecap", "round");
             writer.WriteAttributeString("stroke-linejoin", "round");
             writer.WriteEndElement();

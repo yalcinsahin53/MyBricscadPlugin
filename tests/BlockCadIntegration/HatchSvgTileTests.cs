@@ -25,7 +25,7 @@ public sealed class HatchSvgTileTests
                 var layers = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
                 var zero = (LayerTableRecord)tr.GetObject(layers["0"], OpenMode.ForWrite);
                 zero.Color = Teigha.Colors.Color.FromRgb(10, 100, 200);
-                foreach (string kind in new[] { "Solid", "ByLayer", "ANSI31", "ANSI33", "ANSI37", "Background", "Rotated", "LINEAR", "CYLINDER", "SPHERICAL", "ShiftedTriangle" })
+                foreach (string kind in new[] { "Solid", "ByLayer", "ANSI31", "ANSI33", "ANSI37", "DOTGRID", "Background", "Rotated", "LINEAR", "CYLINDER", "SPHERICAL", "ShiftedTriangle" })
                 {
                     var hatch = new Hatch { Color = Teigha.Colors.Color.FromRgb(200, 30, 40) };
                     if (kind == "ByLayer") hatch.Color = Teigha.Colors.Color.FromColorIndex(Teigha.Colors.ColorMethod.ByLayer, 256);
@@ -89,6 +89,12 @@ public sealed class HatchSvgTileTests
                     .Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                 if (bounds.Length != 4 || bounds[2] <= 0 || bounds[3] <= 0)
                     throw new InvalidOperationException(kind + ": invalid viewBox.");
+                if (kind is "ANSI31" or "ANSI33" or "ANSI37" or "DOTGRID" or "Background" or "Rotated" or "Associative")
+                {
+                    var lines = root.Elements(ns + "path").Where(x => (string?)x.Attribute("stroke") != "none").ToArray();
+                    if (lines.Length == 0 || lines.Any(x => !((string?)x.Attribute("style") ?? "").StartsWith("stroke-width:param(outline-width) ")))
+                        throw new InvalidOperationException(kind + ": QGIS stroke width parameter missing.");
+                }
                 if (kind == "Solid")
                 {
                     if (bounds[2] != 1 || bounds[3] != 1 ||

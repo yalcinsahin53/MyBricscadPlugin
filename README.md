@@ -80,9 +80,16 @@ top-level hatch entity as a separate SVG tile, named after its layer. Duplicate
 names receive numbered suffixes; existing files are not overwritten. The
 source drawing is not changed. The hatch boundary and islands do not become
 the polygon boundary: QGIS clips and repeats the tile inside the target polygon.
-Use QGIS's polygon **SVG fill** symbol layer and adjust its pattern width and
-rotation as needed. Colors are fixed RGB; CAD line weight and transparency
-are not preserved. Pattern tiles use the hatch's CAD-evaluated line and
+Use QGIS's polygon **SVG fill** symbol layer: **Pattern width** controls the
+tile size and repetition spacing, while **Stroke width** controls the thickness
+of line and dot patterns independently. Select millimeters for a consistent
+size on screen/print, or map units for a consistent real-world size as the map
+scale changes. Newly selected SVG patterns default to a stroke width of 0.2 in
+the selected stroke-width unit; adjust it as needed. The QGIS-specific stroke-width parameter may not render in
+other SVG viewers; use QGIS to view these pattern tiles. Solid and gradient
+tiles have no line strokes to adjust. Regenerate SVGs exported before version
+1.6.36 to enable the stroke-width control. Colors are fixed RGB; CAD line weight
+and transparency are not preserved. Pattern tiles use the hatch's CAD-evaluated line and
 background geometry, with a rectangular period calculated from line spacing
 and dashes. If no sufficiently accurate period is found within the bounded
 search, an approximate tile is created and reported; seams may be visible.

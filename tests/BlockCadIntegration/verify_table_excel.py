@@ -1,5 +1,8 @@
 import argparse
 import os
+from collections import Counter
+from zipfile import ZipFile
+from xml.etree import ElementTree as ET
 import openpyxl
 
 
@@ -33,6 +36,22 @@ def main():
             assert sheet["C3"].value == "Acmo"
             assert sheet["G3"].value == "4 Adet/m²"
         print(f"PASS {kind}: {rows} rows, {columns} columns, title and merge")
+
+    path = os.path.join(root, "table-real-bamboo-images.xlsx")
+    if os.path.isfile(path):
+        xdr = {"x": "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"}
+        with ZipFile(path) as book:
+            names = book.namelist()
+            assert len([n for n in names if n.startswith("xl/media/") and n.endswith(".svg")]) == 20
+            assert len([n for n in names if n.startswith("xl/media/") and n.endswith(".png")]) == 20
+            drawing = ET.fromstring(book.read("xl/drawings/drawing1.xml"))
+            anchors = drawing.findall("x:oneCellAnchor", xdr)
+            cells = Counter((int(a.findtext("x:from/x:row", namespaces=xdr)),
+                             int(a.findtext("x:from/x:col", namespaces=xdr))) for a in anchors)
+            assert cells == Counter({(row, 0): 2 for row in range(2, 12)})
+            assert all(int(a.find("x:ext", xdr).attrib["cx"]) > 0 and
+                       int(a.find("x:ext", xdr).attrib["cy"]) > 0 for a in anchors)
+        print("PASS image export: 20 SVG/PNG pairs and two anchors per source cell")
 
 
 if __name__ == "__main__":

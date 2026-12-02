@@ -4,12 +4,15 @@
 
 **Son doğrulama:** 30 Kasım 2026
 
-**Yerel ürün sürümü:** 1.6.37 (test sürümü)
+**Yerel ürün sürümü:** 1.6.38 (test sürümü)
 
 **Tabloyu Excel Kaydet:** `TABLOYUEXCELKAYDET` iki karşı köşeyle seçilen
 bağlı yatay/düşey çizgilerden hücre ve dikdörtgen birleşimleri çıkarır.
 Üst seviye TEXT/MTEXT hücrelere metin olarak kaydedilir; sayı gibi görünenler
-de metindir. Bloklar, semboller ve görüntüler aktarılmaz. Ayrı `.xlsx`
+de metindir. Görsel aktarımı isteğe bağlıdır: desteklenen hücre içi nesneler
+mevcut SVG dönüştürücüsünden geçirilip PNG önizlemeleriyle Excel'e gömülür;
+renk değiştirilmez. Desteklenmeyenler bildirilir. Raster görüntüler desteklenmez.
+Blok içi metin/attribute türleri kullanıcı seçimine bağlıdır. Ayrı `.xlsx`
 dosyaları üzerine yazılmadan kaydedilir. Döndürülmüş çizim, yerel CAD TABLE
 nesneleri, blok içi tablo ve dönük metinler desteklenmez.
 

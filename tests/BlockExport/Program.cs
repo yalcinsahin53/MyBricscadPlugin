@@ -39,6 +39,33 @@ try
 }
 finally { if (File.Exists(xlsxPath)) File.Delete(xlsxPath); }
 
+string imagePath = Path.Combine(Path.GetTempPath(), "table-images-" + Guid.NewGuid().ToString("N") + ".xlsx");
+try
+{
+    var cell = tableGrid.Cells.Single(c => c.Row == 2 && c.Column == 0);
+    byte[] svg = System.Text.Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>");
+    var images = new[]
+    {
+        new TableImage(cell, 1, 1, 4, 4, "A", svg, new byte[] { 137, 80, 78, 71 }, 1),
+        new TableImage(cell, 6, 1, 9, 4, "B", svg, new byte[] { 137, 80, 78, 71 }, 1)
+    };
+    TableExcelWriter.Write(tableGrid, imagePath);
+    TableExcelImages.Add(imagePath, tableGrid, images);
+    using var archive = ZipFile.OpenRead(imagePath);
+    using var input = (archive.GetEntry("xl/drawings/drawing1.xml") ?? throw new Exception("Drawing missing.")).Open();
+    var document = XDocument.Load(input);
+    XNamespace xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    var anchors = document.Descendants(xdr + "oneCellAnchor").ToArray();
+    Check(anchors.Length == 2, "Both images must be embedded.");
+    Check(anchors.All(a => (int?)a.Element(xdr + "from")?.Element(xdr + "row") == 2 &&
+        (int?)a.Element(xdr + "from")?.Element(xdr + "col") == 0), "Images must remain in the correct cell.");
+    Check(anchors.All(a => (long?)a.Element(xdr + "ext")?.Attribute("cx") ==
+        (long?)a.Element(xdr + "ext")?.Attribute("cy")), "Square symbols must not be stretched.");
+    Check(archive.GetEntry("xl/media/image1.svg") != null && archive.GetEntry("xl/media/image2.png") != null,
+        "Embedded SVG and PNG previews must both be present.");
+}
+finally { if (File.Exists(imagePath)) File.Delete(imagePath); }
+
 foreach (string name in new[] { "Kapı", "Blok 1", "CONVEYOR", "Rögar" })
     Check(BlockExportFileNames.IsValidBlockName(name), $"Valid name rejected: {name}");
 foreach (string name in new[] { "", ".", "..", "Blok.", "Blok ", "CON", "con.txt", "LPT1", "AUX .test", "COM¹", "a\\b", "a/b", "a:b" })

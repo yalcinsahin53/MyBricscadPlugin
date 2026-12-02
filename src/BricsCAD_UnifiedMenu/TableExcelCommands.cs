@@ -18,8 +18,14 @@ public sealed class TableExcelCommands
         if (doc == null) return;
         using var dialog = new WinForms.FolderBrowserDialog { Description = "Excel tablolarının kaydedileceği klasörü seçin.", ShowNewFolderButton = true };
         if (dialog.ShowDialog() != WinForms.DialogResult.OK) return;
+        var imageChoice = WinForms.MessageBox.Show("Tablodaki sembol ve görseller de Excel dosyasına eklensin mi?",
+            "Tabloyu Excel Kaydet", WinForms.MessageBoxButtons.YesNoCancel, WinForms.MessageBoxIcon.Question);
+        if (imageChoice == WinForms.DialogResult.Cancel) return;
+        bool includeImages = imageChoice == WinForms.DialogResult.Yes;
         int written = 0;
+        int imageCount = 0;
         var issues = new List<string>();
+        var imageIssues = new List<string>();
         while (true)
         {
             var first = doc.Editor.GetPoint(new PromptPointOptions("\nTablonun ilk dış köşesini seçin (bitirmek için Enter): ")
@@ -40,6 +46,30 @@ public sealed class TableExcelCommands
                     throw new InvalidOperationException("Döndürülmüş kullanıcı koordinat sistemi desteklenmiyor; WCS kullanın.");
                 TableGrid grid;
                 using (doc.LockDocument()) grid = TableCadReader.Read(doc.Database, a, b);
+                IReadOnlyList<TableImage> images = Array.Empty<TableImage>();
+                var tableWarnings = new List<string>();
+                if (includeImages)
+                {
+                    TableGraphicsScan? scan = null;
+                    try { using (doc.LockDocument()) scan = TableGraphics.Scan(doc.Database, grid); }
+                    catch (System.Exception ex) { tableWarnings.Add($"Görseller taranamadı: {ex.Message}"); }
+                    if (scan != null)
+                    {
+                        tableWarnings.AddRange(scan.Warnings);
+                        var textOptions = BlockSvgTextOptions.None;
+                        if (scan.Inventory.HasText || scan.Inventory.AttributeTags.Count > 0)
+                        {
+                            using var select = new BlockSvgTextDialog("Tablodaki bloklar", scan.Inventory, true);
+                            if (select.ShowDialog() != WinForms.DialogResult.OK)
+                            {
+                                doc.Editor.WriteMessage("\nGörsel tercihi iptal edildi; bu tablo kaydedilmedi.");
+                                continue;
+                            }
+                            textOptions = select.GetOptions();
+                        }
+                        using (doc.LockDocument()) images = TableGraphics.Convert(doc.Database, scan.Graphics, textOptions, tableWarnings);
+                    }
+                }
                 string title = grid.Cells.OrderBy(c => c.Row).ThenBy(c => c.Column)
                     .Select(c => c.Text.Split('\n')[0].Trim()).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "Tablo";
                 foreach (char invalid in Path.GetInvalidFileNameChars()) title = title.Replace(invalid, '_');
@@ -47,9 +77,22 @@ public sealed class TableExcelCommands
                 if (title.Length > 100) title = title[..100].TrimEnd(' ', '.');
                 if (!BlockExportFileNames.IsValidBlockName(title)) title = "Tablo";
                 TableExcelWriter.Write(grid, temp);
+                if (includeImages && images.Count > 0)
+                {
+                    try { TableExcelImages.Add(temp, grid, images); }
+                    catch (System.Exception ex)
+                    {
+                        tableWarnings.Add($"Görseller Excel dosyasına eklenemedi; yalnızca metin kaydedildi: {ex.Message}");
+                        File.Delete(temp);
+                        TableExcelWriter.Write(grid, temp);
+                        images = Array.Empty<TableImage>();
+                    }
+                }
                 string destination = MoveWithoutOverwrite(temp, dialog.SelectedPath, title);
                 doc.Editor.WriteMessage($"\nExcel tablosu kaydedildi: {destination}");
                 written++;
+                imageCount += images.Count;
+                foreach (string warning in tableWarnings) imageIssues.Add($"{Path.GetFileName(destination)}: {warning}");
             }
             catch (System.Exception ex)
             {
@@ -63,11 +106,13 @@ public sealed class TableExcelCommands
                 catch (System.Exception ex) { issues.Add($"Geçici dosya silinemedi: {ex.Message}"); }
             }
         }
-        string summary = $"{written} tablo Excel dosyası olarak kaydedildi. Semboller ve görseller aktarılmadı.";
+        string summary = $"{written} tablo Excel dosyası olarak kaydedildi. " +
+            (includeImages ? $"{imageCount} görsel eklendi." : "Semboller ve görseller aktarılmadı.");
         if (issues.Count > 0) summary += "\n\nAktarılamayan tablolar:\n" + string.Join("\n", issues);
+        if (imageIssues.Count > 0) summary += "\n\nGörsel uyarıları:\n" + string.Join("\n", imageIssues);
         doc.Editor.WriteMessage("\n" + summary);
         WinForms.MessageBox.Show(summary, "Tabloyu Excel Kaydet", WinForms.MessageBoxButtons.OK,
-            issues.Count == 0 ? WinForms.MessageBoxIcon.Information : WinForms.MessageBoxIcon.Warning);
+            issues.Count == 0 && imageIssues.Count == 0 ? WinForms.MessageBoxIcon.Information : WinForms.MessageBoxIcon.Warning);
     }
 
     private static string MoveWithoutOverwrite(string temporary, string folder, string name)

@@ -6,7 +6,11 @@ text, disconnected decorative geometry and incomplete boundaries. Set
 groundcover tables; inspect `table-excel-result.txt` for `PASS`. Run
 `verify_table_excel.py --output-dir <folder>` with Python and `openpyxl` to
 independently check the resulting spreadsheets. The tests do not automate the
-interactive corner or folder selection.
+interactive corner or folder selection. The real bamboo fixture also checks 20
+image conversions and two correctly mapped symbols per data row, producing
+`table-real-bamboo-images.xlsx`. For a CAD-hosted debug build, place the
+win-x64 native SVG renderer DLLs alongside the test assembly, as in the
+published plugin bundle.
 
 This test requires an installed BricsCAD V26 and runs in a separate BricsCAD
 process. It does not automate the selection or folder dialogs.

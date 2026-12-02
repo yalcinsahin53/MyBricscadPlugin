@@ -8,7 +8,7 @@ internal sealed class BlockSvgTextDialog : WinForms.Form
     private readonly bool hasText;
     private readonly IReadOnlyList<string> tags;
 
-    public BlockSvgTextDialog(string label, BlockSvgTextInventory inventory)
+    public BlockSvgTextDialog(string label, BlockSvgTextInventory inventory, bool selectedInstances = false)
     {
         hasText = inventory.HasText;
         tags = inventory.AttributeTags;
@@ -24,7 +24,9 @@ internal sealed class BlockSvgTextDialog : WinForms.Form
             Dock = WinForms.DockStyle.Top,
             Height = 85,
             Text = $"{label}\nSVG'ye dahil edilecek türleri işaretleyin. İşaretlenmeyenler eklenmez.\n" +
-                   "Ana blokta Attribute varsayılan değerleri kullanılır. Metnin görünümü yazı tipine göre farklılaşabilir."
+                   (selectedInstances ? "Seçili blok örneklerinin Attribute değerleri kullanılır. " :
+                       "Ana blokta Attribute varsayılan değerleri kullanılır. ") +
+                   "Metnin görünümü yazı tipine göre farklılaşabilir."
         };
         choices = new WinForms.CheckedListBox
         {

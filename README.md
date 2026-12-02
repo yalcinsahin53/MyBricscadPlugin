@@ -82,14 +82,23 @@ each table; press Enter when finished. Filenames use the first table text and
 receive numbered suffixes when necessary; existing files are never overwritten.
 Cells and rectangular merged regions are reconstructed from connected,
 horizontal/vertical lines and straight polylines. Visible top-level TEXT and
-MTEXT are exported as text, including numeric-looking values. Symbols,
-images, hatch artwork and all content inside blocks are not exported. The
-source drawing is not changed.
+MTEXT are exported as text, including numeric-looking values. When asked,
+choose whether to include graphics. Supported graphics strictly inside a cell
+are converted using the block SVG exporter and embedded as SVG with a PNG
+preview; their source colors are not adjusted. Multiple images retain their
+relative positions and aspect ratios. The source drawing is not changed.
+If block text or attributes are detected, choose which types to include for
+the current table. Unsupported or ambiguous graphics are reported and skipped;
+the remaining table is still saved. Raster images are not supported by the SVG
+converter. Table-border lines are not treated as graphics. Excel installation
+is not required to create the workbook.
 
 The table must have a closed outer frame, be parallel to the WCS XY axes, and
 contain text positioned inside its cells. Use WCS and select exactly one whole
 table per pair of corners. Native CAD TABLE entities, nested table geometry,
-rotated text and non-rectangular merges are not supported. An unsupported or
+rotated text and non-rectangular merges are not supported. Graphics crossing
+cell boundaries may not be exported, and images are drawing objects anchored
+to cells, not Excel cell values. An unsupported or
 ambiguous table is reported and skipped; inspect the resulting spreadsheet
 before relying on it. Text styling is not reproduced.
 

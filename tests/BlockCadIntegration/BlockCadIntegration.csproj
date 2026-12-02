@@ -5,12 +5,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BricsCAD.26.NET" Version="26.2.3">
       <IncludeAssets>compile</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Svg.Skia" Version="5.2.4" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockDrawingWriter.cs" Link="BlockDrawingWriter.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\BlockSvgWriter.cs" Link="BlockSvgWriter.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\HatchSvgTileWriter.cs" Link="HatchSvgTileWriter.cs" />
@@ -22,5 +24,7 @@
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableExcelWriter.cs" Link="TableExcelWriter.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableCadReader.cs" Link="TableCadReader.cs" />
     <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableTextDecoder.cs" Link="TableTextDecoder.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableGraphics.cs" Link="TableGraphics.cs" />
+    <Compile Include="..\..\src\BricsCAD_UnifiedMenu\TableExcelImages.cs" Link="TableExcelImages.cs" />
   </ItemGroup>
 </Project>

@@ -36,6 +36,45 @@ public sealed class TableExcelTests
             catch (InvalidOperationException) { rejectedOpenBoundary = true; }
             if (!rejectedOpenBoundary) throw new InvalidOperationException("Open table boundary was accepted.");
             TableExcelWriter.Write(grid, Path.Combine(folder, "table-synthetic.xlsx"));
+            using (var db = new Database(true, true))
+            {
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+                    var definition = new BlockTableRecord { Name = "TableGraphicTest" };
+                    var definitionId = table.Add(definition);
+                    tr.AddNewlyCreatedDBObject(definition, true);
+                    var circle = new Circle(new Point3d(0, 0, 0), Vector3d.ZAxis, 1);
+                    definition.AppendEntity(circle); tr.AddNewlyCreatedDBObject(circle, true);
+                    var attribute = new AttributeDefinition
+                    {
+                        Tag = "CODE", TextString = "DEFAULT", Position = new Point3d(0, 0, 0), Height = 0.3
+                    };
+                    definition.AppendEntity(attribute); tr.AddNewlyCreatedDBObject(attribute, true);
+                    var model = (BlockTableRecord)tr.GetObject(table[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    var block = new BlockReference(new Point3d(3, 5, 0), definitionId);
+                    model.AppendEntity(block); tr.AddNewlyCreatedDBObject(block, true);
+                    var value = new AttributeReference();
+                    value.SetAttributeFromBlock(attribute, block.BlockTransform);
+                    value.TextString = "INSTANCE";
+                    block.AttributeCollection.AppendAttribute(value); tr.AddNewlyCreatedDBObject(value, true);
+                    var point = new DBPoint(new Point3d(7, 5, 0));
+                    model.AppendEntity(point); tr.AddNewlyCreatedDBObject(point, true);
+                    tr.Commit();
+                }
+                var scan = TableGraphics.Scan(db, grid);
+                if (!scan.Inventory.AttributeTags.Contains("CODE") || scan.Graphics.Count != 1 ||
+                    !scan.Warnings.Any(w => w.Contains("sıfır")))
+                    throw new InvalidOperationException("Graphic inventory or unsupported image warning missing.");
+                var warnings = new List<string>();
+                var noText = TableGraphics.Convert(db, scan.Graphics, BlockSvgTextOptions.None, warnings).Single();
+                var withText = TableGraphics.Convert(db, scan.Graphics,
+                    new BlockSvgTextOptions(false, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CODE" }), warnings).Single();
+                string excluded = System.Text.Encoding.UTF8.GetString(noText.Svg);
+                string included = System.Text.Encoding.UTF8.GetString(withText.Svg);
+                if (excluded.Contains("INSTANCE") || !included.Contains("INSTANCE") || included.Contains("DEFAULT"))
+                    throw new InvalidOperationException("Block attribute preference or actual instance value was not preserved.");
+            }
             string? sample = Environment.GetEnvironmentVariable("TABLE_EXCEL_SAMPLE");
             if (!string.IsNullOrWhiteSpace(sample))
             {
@@ -46,6 +85,20 @@ public sealed class TableExcelTests
                     !real.Cells.Any(c => c.ColumnSpan > 1))
                     throw new InvalidOperationException("Real bamboo table contents or merged heading missing.");
                 TableExcelWriter.Write(real, Path.Combine(folder, "table-real-bamboo.xlsx"));
+                var graphics = TableGraphics.Scan(database, real);
+                var graphicWarnings = new List<string>(graphics.Warnings);
+                var images = TableGraphics.Convert(database, graphics.Graphics, BlockSvgTextOptions.None, graphicWarnings);
+                File.WriteAllText(Path.Combine(folder, "table-image-details.txt"),
+                    $"scanned={graphics.Graphics.Count} images={images.Count}\n" +
+                    string.Join("\n", images.Select(i => $"{i.Handle}|{i.Cell.Row}|{i.Cell.Column}|{i.Aspect:R}")) +
+                    "\nWarnings:\n" + string.Join("\n", graphicWarnings));
+                foreach (int row in Enumerable.Range(2, 10))
+                    if (images.Count(i => i.Cell.Row == row && i.Cell.Column == 0) != 2)
+                        throw new InvalidOperationException($"Bamboo row {row + 1} must contain two images.");
+                if (images.Count != 20) throw new InvalidOperationException($"Expected 20 images, got {images.Count}.");
+                string imageFile = Path.Combine(folder, "table-real-bamboo-images.xlsx");
+                TableExcelWriter.Write(real, imageFile);
+                TableExcelImages.Add(imageFile, real, images);
                 File.WriteAllText(Path.Combine(folder, "table-real-details.txt"),
                     $"rows={real.Y.Length - 1} columns={real.X.Length - 1} cells={real.Cells.Count}\n" +
                     string.Join("\n", real.Cells.Where(c => c.Text.Length > 0).Select(c => $"{c.Row},{c.Column}: {c.Text}")));

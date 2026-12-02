@@ -70,8 +70,7 @@ jobs:
           Copy-Item artifacts/copre360/* $contents -Recurse -Force
           Copy-Item artifacts/hag/BricsCadHagV0461PureLas.dll $contents -Force
           Copy-Item artifacts/hag/BricsCadHagV0461PureLas.deps.json $contents -Force -ErrorAction SilentlyContinue
-          Copy-Item artifacts/menu/BricsCadUnifiedMenu.dll $contents -Force
-          Copy-Item artifacts/menu/BricsCadUnifiedMenu.deps.json $contents -Force -ErrorAction SilentlyContinue
+          Get-ChildItem artifacts/menu -File | Where-Object { $_.Extension -ne ".pdb" } | Copy-Item -Destination $contents -Force
 
           $bricscadAssemblies = @(
             "BrxMgd.dll", "TD_Mgd.dll", "TA_Mgd.dll", "TA_MgdArch.dll",
@@ -122,7 +121,8 @@ jobs:
           $required = @(
             "BricsCadHagV0461PureLas.dll", "BricsCadCoPre360.dll",
             "BricsCadUnifiedMenu.dll", "SharpProj.dll",
-            "Microsoft.Data.Sqlite.dll", "proj.db", "e_sqlite3.dll"
+            "Microsoft.Data.Sqlite.dll", "proj.db", "e_sqlite3.dll",
+            "Svg.Skia.dll", "SkiaSharp.dll", "libSkiaSharp.dll"
           )
           foreach ($name in $required) {
             if (-not (Test-Path "$contents/$name")) { throw "Required bundle file missing: $name" }
